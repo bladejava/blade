@@ -1,5 +1,5 @@
 <p align="center">
-    <a href="https://lets-blade.com"><img src="https://i.loli.net/2018/09/18/5ba0cd93c710e.png" width="650"/></a>
+    <a href="https://lets-blade.github.io/"><img src="https://i.loli.net/2018/09/18/5ba0cd93c710e.png" width="650"/></a>
 </p>
 <p align="center">Based on <code>Java8</code> + <code>Netty4</code> to create a lightweight, high-performance, simple and elegant Web framework 😋</p>
 <p align="center">Spend <b>1 hour</b> to learn it to do something interesting, a tool in addition to the other available frameworks.</p>
@@ -803,7 +803,7 @@ Besides looking easy, the features above are only the tip of the iceberg, and th
 
 ## Change Logs
 
-[See Here](https://lets-blade.com/about/change-logs)
+[See Here](https://github.com/lets-blade/blade/releases)
 
 ## Contact
 
