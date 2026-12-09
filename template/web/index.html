@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workspace</title>
+    <meta name="description" content="Workspace" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // The theme before the first paint: what was chosen, else what the system says, also when that changes.
+      (() => {
+        const system = matchMedia("(prefers-color-scheme: dark)");
+        const apply = () => {
+          const chosen = localStorage.getItem("theme");
+          document.documentElement.classList.toggle("dark", chosen === "dark" || (chosen !== "light" && system.matches));
+        };
+        apply();
+        system.addEventListener("change", apply);
+        addEventListener("theme", apply);
+        addEventListener("storage", apply);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"><!--app-html--></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

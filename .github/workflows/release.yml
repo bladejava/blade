@@ -1,0 +1,77 @@
+# Before pushing a release tag, set the same version in pom.xml (and child modules) and Mcp.java.
+name: Release
+
+on:
+  push:
+    tags: ['v3.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: blade
+          POSTGRES_DB: postgres
+          POSTGRES_INITDB_ARGS: --locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 27
+          cache: maven
+          server-id: central
+          server-username-env-var: CENTRAL_USERNAME
+          server-password-env-var: CENTRAL_PASSWORD
+      - name: Check that the tag, pom.xml, and MCP server have the same version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          test "$version" = "$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -n 1)"
+          grep -qF "VERSION = \"$version\";" blade/src/main/java/dev/bladejava/internal/web/Mcp.java
+      - name: Check consistency (drift)
+        run: python3 e2e/drift.py
+      - name: Check web template
+        working-directory: template/web
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - name: Build and verify Blade, CLI, and examples
+        env:
+          DATABASE_URL: postgres://postgres:blade@127.0.0.1:5432/postgres
+        run: ./mvnw -B -ntp verify
+      - name: Publish the library to Maven Central
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: ./mvnw -B -ntp -P release -pl .,blade -DskipTests deploy
+      - name: Publish the command as a GitHub release
+        working-directory: blade-cli/target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          sha256sum blade-cli.jar > blade-cli.jar.sha256
+          gh release create "$GITHUB_REF_NAME" blade-cli.jar blade-cli.jar.sha256 --verify-tag \
+            --prerelease="$PRERELEASE" --title "Blade ${GITHUB_REF_NAME#v}" \
+            --notes "The library is on Maven Central as \`dev.bladejava:blade:${GITHUB_REF_NAME#v}\`."

@@ -1,0 +1,269 @@
+---
+import "blume:theme";
+import chrome from "../chrome.json";
+import { resolvePage, sidebarHtml } from "./here";
+import type { Heading } from "blume/core/types.ts";
+
+interface Props {
+  site: { title: string; description?: string };
+  page: { title: string; description?: string; route: string };
+  headings?: Heading[];
+  locale?: string;
+}
+
+const { site, page, headings = [] } = Astro.props;
+const info = resolvePage(page.route);
+const { i, slug, isLanding, tab, tabName, tabHref, groupName, enHref, zhHref, selfHref, otherHref, mdHref, editUrl, prev, next } = info;
+const htmlLang = i ? "zh-CN" : "en";
+const docTitle = page.title && page.title !== site.title ? `${page.title} - ${site.title}` : site.title;
+const desc = page.description ?? site.description ?? "";
+const tocItems = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+const hasToc = tocItems.length > 0;
+const sideHtml = sidebarHtml(page.route);
+const headerHtml = chrome.header[i]
+  .replaceAll("{other}", otherHref)
+  .replace("{toc}", () => sideHtml)
+  .replaceAll(`data-m="${tab}"`, 'aria-current="true"');
+const footerHtml = chrome.footer[i];
+const fullUrl = (href: string) => `${chrome.site}${href.replace(/^\/m/, "")}`;
+const copyUrl = fullUrl(mdHref);
+const canonicalUrl = fullUrl(selfHref);
+const enFullUrl = fullUrl(enHref);
+const zhFullUrl = fullUrl(zhHref);
+const ogImageUrl = `${chrome.site}/og-image.png`;
+const copyBtnHtml = chrome.copy[i].replace("{at}", copyUrl);
+const icons = chrome.icons as Record<string, string>;
+const showCrumbs = !isLanding || slug === "guides";
+const secLabel = groupName && groupName !== tabName ? `${tabName} › ${groupName}` : tabName;
+const earlyTheme = `(()=>{try{const s=localStorage.getItem("blume-theme");document.documentElement.dataset.theme=s||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}})()`;
+---
+<!doctype html>
+<html lang={htmlLang}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>{docTitle}</title>
+  {desc && <meta name="description" content={desc} />}
+  <link rel="canonical" href={canonicalUrl} />
+  <link rel="alternate" hreflang="en" href={enFullUrl} />
+  <link rel="alternate" hreflang="zh-CN" href={zhFullUrl} />
+  <link rel="alternate" hreflang="x-default" href={enFullUrl} />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content={site.title} />
+  <meta property="og:title" content={docTitle} />
+  {desc && <meta property="og:description" content={desc} />}
+  <meta property="og:url" content={canonicalUrl} />
+  <meta property="og:image" content={ogImageUrl} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={docTitle} />
+  {desc && <meta name="twitter:description" content={desc} />}
+  <meta name="twitter:image" content={ogImageUrl} />
+  <link rel="alternate" type="text/markdown" href={mdHref} />
+  <link rel="icon" href="/m/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/m/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+  <script is:inline set:html={earlyTheme} />
+  <style is:inline set:html={chrome.css} />
+</head>
+<body class="docs-body bg-background font-sans text-foreground antialiased">
+  <Fragment set:html={headerHtml} />
+  <div class="secbar" aria-label={i ? "当前章节导航" : "Section navigation"}>
+    <div class="w secbar-in">
+      <button class="secbar-btn" type="button" data-open="menu" aria-label={i ? "打开章节目录" : "Open section navigation"}>
+        <Fragment set:html={icons.list} />
+        <span class="secbar-path">{secLabel}</span>
+      </button>
+      {hasToc && (
+        <details class="mtoc">
+          <summary>
+            <span>{i ? "本页内容" : "On this page"}</span>
+            <Fragment set:html={icons.down} />
+          </summary>
+          <ul class="mtoc-list">
+            {tocItems.map((h) => (
+              <li data-depth={h.depth}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  </div>
+
+  <div class="doc-grid" data-blume-doc-grid data-has-toc={hasToc ? "true" : "false"}>
+    <aside class="doc-side" id="blume-nav-drawer" aria-label={i ? "文档目录" : "Documentation navigation"}>
+      <Fragment set:html={sideHtml} />
+    </aside>
+
+    <main class="doc-main" id="main">
+      <div id="blume-content">
+        {showCrumbs && (
+          <nav class="crumbs breadcrumb" aria-label={i ? "面包屑" : "Breadcrumb"}>
+            <ol>
+              <li><a href={tabHref}>{tabName}</a></li>
+              <li class="sep" aria-hidden="true">›</li>
+              {groupName && groupName !== tabName ? (
+                <li><span aria-current="location">{groupName}</span></li>
+              ) : (
+                <li><span aria-current="page">{page.title}</span></li>
+              )}
+            </ol>
+          </nav>
+        )}
+
+        <div class="page-head">
+          <h1>{page.title}</h1>
+          <div class="foragent"><Fragment set:html={copyBtnHtml} /></div>
+        </div>
+        {page.description && <p class="page-desc">{page.description}</p>}
+
+        <article class="prose">
+          <slot />
+        </article>
+
+        <div class="page-meta">
+          <a class="meta-link" href={mdHref}>
+            <Fragment set:html={icons.file} />
+            <span>{i ? "查看 Markdown" : "View as Markdown"}</span>
+          </a>
+          {editUrl && (
+            <a class="meta-link" href={editUrl} target="_blank" rel="noopener noreferrer">
+              <Fragment set:html={icons.edit} />
+              <span>{i ? "在 GitHub 上编辑此页" : "Edit this page on GitHub"}</span>
+            </a>
+          )}
+        </div>
+
+        {(prev || next) && (
+          <nav class="pager" aria-label={i ? "上下页导航" : "Pagination"}>
+            {prev ? (
+              <a class="pager-card pager-prev" href={prev.href}>
+                <Fragment set:html={icons.prev} />
+                <span>
+                  <small>{i ? "上一页" : "Previous"}</small>
+                  <b>{prev.title}</b>
+                </span>
+              </a>
+            ) : <span />}
+            {next && (
+              <a class="pager-card pager-next" href={next.href}>
+                <span>
+                  <small>{i ? "下一页" : "Next"}</small>
+                  <b>{next.title}</b>
+                </span>
+                <Fragment set:html={icons.arrow} />
+              </a>
+            )}
+          </nav>
+        )}
+      </div>
+    </main>
+
+    {hasToc && (
+      <aside class="doc-rail" data-blume-toc aria-label={i ? "本页内容" : "On this page"}>
+        <nav class="ontop" aria-label={i ? "本页内容" : "On this page"}>
+          <p class="rail-title">{i ? "本页内容" : "On this page"}</p>
+          <ul>
+            {tocItems.map((h) => (
+              <li data-depth={h.depth}>
+                <a href={`#${h.slug}`} data-toc-link={h.slug}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div class="rail-links">
+          <a href={mdHref}>
+            <Fragment set:html={icons.file} />
+            <span>{i ? "查看 Markdown" : "View as Markdown"}</span>
+          </a>
+          {editUrl && (
+            <a href={editUrl} target="_blank" rel="noopener noreferrer">
+              <Fragment set:html={icons.edit} />
+              <span>{i ? "在 GitHub 上编辑此页" : "Edit this page on GitHub"}</span>
+            </a>
+          )}
+        </div>
+      </aside>
+    )}
+  </div>
+
+  <Fragment set:html={footerHtml} />
+
+  <script is:inline set:html={`document.addEventListener("DOMContentLoaded",()=>{
+${chrome.js}
+const zh = document.documentElement.lang.startsWith("zh");
+// Auto-scroll active sidebar link into view inside sidebar only (A4)
+const side = document.getElementById("blume-nav-drawer");
+const cur = side?.querySelector('.toc a[aria-current="page"]');
+if (side && cur) {
+  const sr = side.getBoundingClientRect(), cr = cur.getBoundingClientRect();
+  if (cr.bottom > sr.bottom - 24 || cr.top < sr.top + 24) {
+    side.scrollTop += (cr.top - sr.top) - Math.round(sr.height * 0.35);
+  }
+}
+
+// Close mobile On-this-page dropdown when selecting a heading
+const mtoc = document.querySelector(".mtoc");
+if (mtoc) mtoc.addEventListener("click", e => { if (e.target.closest("a")) mtoc.open = false; });
+
+// Scrollspy for right-hand On-this-page TOC (B1)
+const tocLinks = [...document.querySelectorAll("[data-toc-link]")];
+if (tocLinks.length) {
+  const heads = tocLinks.map(a => document.getElementById(a.dataset.tocLink)).filter(Boolean);
+  const setActive = id => {
+    for (const a of tocLinks) {
+      if (a.dataset.tocLink === id) a.setAttribute("aria-current", "location");
+      else a.removeAttribute("aria-current");
+    }
+  };
+  if (heads.length) setActive(heads[0].id);
+  const onScroll = () => {
+    let active = heads[0]?.id;
+    for (const h of heads) {
+      if (h.getBoundingClientRect().top <= 112) active = h.id;
+      else break;
+    }
+    if (active) setActive(active);
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+}
+
+// Keyboard scrollability + copy button for fenced code blocks & tables
+for (const tbl of document.querySelectorAll("article table")) {
+  if (!tbl.closest("[tabindex='0']")) {
+    const wrap = document.createElement("div");
+    wrap.className = "tbl-wrap";
+    wrap.setAttribute("tabindex", "0");
+    tbl.parentNode.insertBefore(wrap, tbl);
+    wrap.appendChild(tbl);
+  }
+}
+const copySvg = ${JSON.stringify(icons.copy)};
+const checkSvg = ${JSON.stringify(icons.check)};
+for (const pre of document.querySelectorAll("article pre")) {
+  const code = pre.querySelector("code");
+  if (code) { code.setAttribute("tabindex", "0"); pre.removeAttribute("tabindex"); }
+  if (pre.querySelector(".code-copy")) continue;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "code-copy";
+  btn.setAttribute("aria-label", zh ? "复制代码" : "Copy code");
+  btn.innerHTML = copySvg.replace('class="ico "', 'class="ico c"') + checkSvg.replace('class="ico "', 'class="ico y"');
+  btn.onclick = async () => {
+    const txt = (code || pre).textContent || "";
+    let ok = true;
+    try { await navigator.clipboard.writeText(txt); } catch {
+      const a = Object.assign(document.createElement("textarea"), { value: txt });
+      a.style.cssText = "position:fixed;opacity:0"; document.body.append(a); a.select();
+      try { ok = document.execCommand("copy"); } catch { ok = false; } a.remove(); btn.focus();
+    }
+    btn.classList.toggle("ok", ok);
+    btn.setAttribute("aria-label", ok ? (zh ? "已复制" : "Copied") : (zh ? "复制代码" : "Copy code"));
+    clearTimeout(btn.t); btn.t = setTimeout(() => { btn.classList.remove("ok"); btn.setAttribute("aria-label", zh ? "复制代码" : "Copy code"); }, 2000);
+  };
+  pre.appendChild(btn);
+}
+});`} />
+</body>
+</html>

@@ -1,0 +1,7 @@
+---
+// One sentence with this page's .md address, for the reader's agent.
+import chrome from "../chrome.json";
+const { route = "/" } = Astro.props;
+const zh = /^\/zh(\/|$)/.test(route);
+---
+<div class="foragent"><Fragment set:html={chrome.copy[zh ? 1 : 0].replace("{page}", route === "/" ? "" : route.replace(/\/$/, ""))} /></div>

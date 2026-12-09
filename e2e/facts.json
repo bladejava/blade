@@ -1,0 +1,26 @@
+{
+  "repo": "bladejava/blade",
+  "site": "https://bladejava.dev",
+  "port": 9000,
+  "github": {
+    "org_name": "Blade",
+    "org_description": "The full-stack Java framework your coding agent gets right.",
+    "description": "Full-stack Java for coding agents: Postgres, login, typed React pages, durable jobs and MCP in one project.",
+    "topics": ["java", "java-framework", "full-stack", "web-framework", "coding-agents", "ai-agents", "mcp", "postgresql", "react", "typescript", "durable-execution", "claude-code"],
+    "default_branch": "main"
+  },
+  "gone": {
+    "lets-blade": "the organization is in facts.json",
+    "\\b25233\\b": "the port is in facts.json",
+    "com\\.hellokaton": "the package is dev.bladejava",
+    "\\bpackage blade;|\\bimport (?:static )?blade\\.|\\bblade\\.cli\\b": "the package is dev.bladejava",
+    "\\bBlade\\.start\\b": "it is Blade.run",
+    "\\bDb\\.write\\b": "it is Db.run",
+    "\\bApp\\.java\\b": "there are no one-file programs",
+    "\\b(Java|JDK) ?(21|25|28)\\b": "Java 27, which Blade brings",
+    "\\bBlade 2\\b|\\b2\\.x\\b|older Blade": "Blade 3 does not talk about older versions",
+    "not released yet|还没发布|尚未发布": "do not say Blade 3 is unreleased",
+    "\\buseRead\\b": "TanStack Query query() replaced useRead",
+    "3\\.0 design draft|3\\.0 设计稿": "draft banner is gone"
+  }
+}

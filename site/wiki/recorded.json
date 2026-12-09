@@ -1,0 +1,145 @@
+{
+ "en": {
+  "pages": [
+   {
+    "id": 1,
+    "title": "Releases",
+    "text": "We release Monday to Thursday, before 4 pm.\n\nNothing goes out on a Friday. If it breaks, nobody is here on Saturday to fix it.\n\nOne exception: customers cannot pay or cannot sign in. Then fix it right away, on any day. Two people read the change first, and one of them stays online for an hour after it.",
+    "version": 4
+   },
+   {
+    "id": 2,
+    "title": "Site is down",
+    "text": "1. Open the status page of our host. If it is red, it is them. Go to step 3.\n2. If it is green, go back to the last release. Look for the cause later.\n3. Write one line in #help: what is broken, since when, who is on it.\n4. Answer customers within 15 minutes, even if you only know that it is down.\n\nThe next day, write down what happened. No names.",
+    "version": 4
+   },
+   {
+    "id": 3,
+    "title": "Time off",
+    "text": "Everybody has 28 days a year, plus public holidays.\n\nOne or two days: tell the team the day before. A week or more: tell us a month ahead, so that somebody can take over your customers.\n\nUp to 5 days move to the next year. Use them before the end of March.",
+    "version": 4
+   },
+   {
+    "id": 4,
+    "title": "Expenses",
+    "text": "Books and courses: up to $300 a year, nobody has to say yes.\n\nTrains and hotels: ask Mia first.\n\nSend the receipt to Mia before the 25th, and the money comes with your next salary. Without a receipt we cannot pay it back.",
+    "version": 4
+   }
+  ],
+  "asked": [
+   {
+    "question": "Can I release the new prices page on Friday?",
+    "calls": [
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "release"
+       ]
+      },
+      "result": "[{\"id\":1,\"title\":\"Releases\",\"text\":\"We release Monday to Thursday, before 4 pm.\\n\\nNothing goes out on a Friday. If it breaks, nobody is here on Saturday to fix it.\\n\\nOne exception: customers cannot pay or cannot sign in. Then fix it right away, on any day. Two people read the change first, and one of them stays online for an hour after it.\",\"version\":4},{\"id\":2,\"title\":\"Site is down\",\"text\":\"1. Open the status page of our host. If it is red, it is them. Go to step 3.\\n2. If it is green, go back to the last release. Look for the cause later.\\n3. Write one line in #help: what is broken, since when, who is on it.\\n4. Answer customers within 15 minutes, even if you only know that it is down.\\n\\nThe next day, write down what happened. No names.\",\"version\":4}]"
+     }
+    ],
+    "answer": "No, nothing goes out on a Friday, so release the new prices page Monday to Thursday before 4 pm. The only exception is a fix for customers who cannot pay or sign in, which a new prices page would not normally be.\n\n[Releases](#1)"
+   },
+   {
+    "question": "I bought a $40 book. How do I get the money back?",
+    "calls": [
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "book"
+       ]
+      },
+      "result": "[{\"id\":4,\"title\":\"Expenses\",\"text\":\"Books and courses: up to $300 a year, nobody has to say yes.\\n\\nTrains and hotels: ask Mia first.\\n\\nSend the receipt to Mia before the 25th, and the money comes with your next salary. Without a receipt we cannot pay it back.\",\"version\":4}]"
+     },
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "expense"
+       ]
+      },
+      "result": "[{\"id\":4,\"title\":\"Expenses\",\"text\":\"Books and courses: up to $300 a year, nobody has to say yes.\\n\\nTrains and hotels: ask Mia first.\\n\\nSend the receipt to Mia before the 25th, and the money comes with your next salary. Without a receipt we cannot pay it back.\",\"version\":4}]"
+     },
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "reimburse"
+       ]
+      },
+      "result": "[]"
+     }
+    ],
+    "answer": "Send the receipt to Mia before the 25th, and the money comes with your next salary; without a receipt it can't be paid back. Books need no approval, as long as you stay within $300 a year for books and courses.\n\n[Expenses](#4)"
+   }
+  ]
+ },
+ "zh": {
+  "pages": [
+   {
+    "id": 1,
+    "title": "发版",
+    "text": "周一到周四发版，下午 4 点前发完。\n\n周五不发。万一出了问题，周六没人修。\n\n只有一种例外：客户付不了钱，或者登录不了。这种情况哪天都马上修，改动先给两个人看过，其中一个人发完后再守一小时。",
+    "version": 6
+   },
+   {
+    "id": 2,
+    "title": "网站挂了",
+    "text": "1. 先看云服务商的状态页。红的就是他们的问题，直接做第 3 步。\n2. 绿的就退回上一版，原因以后再查。\n3. 在「求助」群里写一句：什么坏了、从几点开始、谁在处理。\n4. 15 分钟内回复客户，哪怕只能说「我们知道了，正在修」。\n\n第二天把经过写下来，不点名。",
+    "version": 6
+   },
+   {
+    "id": 3,
+    "title": "请假",
+    "text": "每人每年 15 天年假，法定节假日另算。\n\n请一两天，提前一天在群里说一声。请一周以上，提前一个月说，好安排人接手你的客户。\n\n没休完的最多留 5 天到第二年，3 月底前用掉。",
+    "version": 6
+   },
+   {
+    "id": 4,
+    "title": "报销",
+    "text": "买书、上课：每年 2000 元以内，不用审批。\n\n车票、酒店：先问小林。\n\n每月 25 号前把发票发给小林，钱和下个月工资一起到账。没有发票报不了。",
+    "version": 6
+   }
+  ],
+  "asked": [
+   {
+    "question": "我们周五能发版吗？",
+    "calls": [
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "发版"
+       ]
+      },
+      "result": "[{\"id\":1,\"title\":\"发版\",\"text\":\"周一到周四发版，下午 4 点前发完。\\n\\n周五不发。万一出了问题，周六没人修。\\n\\n只有一种例外：客户付不了钱，或者登录不了。这种情况哪天都马上修，改动先给两个人看过，其中一个人发完后再守一小时。\",\"version\":6}]"
+     },
+     {
+      "tool": "mcp__wiki__pages",
+      "input": {},
+      "result": "[{\"id\":1,\"title\":\"发版\",\"text\":\"周一到周四发版，下午 4 点前发完。\\n\\n周五不发。万一出了问题，周六没人修。\\n\\n只有一种例外：客户付不了钱，或者登录不了。这种情况哪天都马上修，改动先给两个人看过，其中一个人发完后再守一小时。\",\"version\":6},{\"id\":2,\"title\":\"网站挂了\",\"text\":\"1. 先看云服务商的状态页。红的就是他们的问题，直接做第 3 步。\\n2. 绿的就退回上一版，原因以后再查。\\n3. 在「求助」群里写一句：什么坏了、从几点开始、谁在处理。\\n4. 15 分钟内回复客户，哪怕只能说「我们知道了，正在修」。\\n\\n第二天把经过写下来，不点名。\",\"version\":6},{\"id\":3,\"title\":\"请假\",\"text\":\"每人每年 15 天年假，法定节假日另算。\\n\\n请一两天，提前一天在群里说一声。请一周以上，提前一个月说，好安排人接手你的客户。\\n\\n没休完的最多留 5 天到第二年，3 月底前用掉。\",\"version\":6},{\"id\":4,\"title\":\"报销\",\"text\":\"买书、上课：每年 2000 元以内，不用审批。\\n\\n车票、酒店：先问小林。\\n\\n每月 25 号前把发票发给小林，钱和下个月工资一起到账。没有发票报不了。\",\"version\":6}]"
+     }
+    ],
+    "answer": "周五不发版，因为万一出了问题，周六没人修；平时是周一到周四下午 4 点前发完。唯一例外是客户付不了钱或登录不了，这时马上修，改动先给两个人看过，其中一人发完后再守一小时。[发版](#1)"
+   },
+   {
+    "question": "我买了本 80 块的书，怎么报销？",
+    "calls": [
+     {
+      "tool": "mcp__wiki__search",
+      "input": {
+       "words": [
+        "报销"
+       ]
+      },
+      "result": "[{\"id\":4,\"title\":\"报销\",\"text\":\"买书、上课：每年 2000 元以内，不用审批。\\n\\n车票、酒店：先问小林。\\n\\n每月 25 号前把发票发给小林，钱和下个月工资一起到账。没有发票报不了。\",\"version\":5}]"
+     }
+    ],
+    "answer": "买书每年 2000 元以内不用审批，所以这本 80 块的书（假设今年额度还没用完）可以直接报。请在每月 25 号前把发票发给小林，钱会和下个月工资一起到账；没有发票报不了。\n\n[报销](#4)"
+   }
+  ]
+ }
+}

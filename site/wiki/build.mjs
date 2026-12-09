@@ -1,0 +1,10 @@
+// entry.tsx with examples/wiki's components -> out/wiki.js, out/wiki.css. node build.mjs [worktree]
+import { pathToFileURL } from "node:url"; import fs from "node:fs"; import path from "node:path"; import { gzipSync } from "node:zlib";
+const here = import.meta.dirname, web = (process.argv[2] || path.resolve(here, "../..")) + "/examples/wiki/web", from = f => import(pathToFileURL(path.join(web, "node_modules", f)));
+const { build } = await from("vite/dist/node/index.js"), tailwind = (await from("@tailwindcss/vite/dist/index.mjs")).default, preact = n => path.join(here, "node_modules/preact", n);
+fs.mkdirSync(here + "/out", { recursive: true });
+fs.writeFileSync(here + "/out/style.css", fs.readFileSync(here + "/style.css", "utf8").replaceAll(/"tailwindcss\/(theme|utilities)"/g, `"${web}/node_modules/tailwindcss/$1.css"`) + `@source "${web}/src/components"; @source "${here}/entry.tsx";`);
+await build({ configFile: false, root: here, logLevel: "warn", publicDir: false, plugins: [tailwind()], define: { "process.env.NODE_ENV": '"production"' }, oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+  resolve: { alias: [{ find: "@", replacement: web + "/src" }, { find: "lucide-react", replacement: web + "/node_modules/lucide-react" }, { find: /^react-dom$|^react$/, replacement: preact("compat/dist/compat.module.js") }, { find: /^(react|preact)\/jsx-runtime$/, replacement: preact("jsx-runtime/dist/jsxRuntime.module.js") }, { find: /^preact\/hooks$/, replacement: preact("hooks/dist/hooks.module.js") }, { find: /^preact$/, replacement: preact("dist/preact.module.js") }] },
+  build: { outDir: here + "/out", emptyOutDir: false, minify: true, target: "es2022", lib: { entry: here + "/entry.tsx", formats: ["es"], cssFileName: "wiki", fileName: () => "wiki.js" }, rollupOptions: { onLog: (level, log, show) => log.code === "MODULE_LEVEL_DIRECTIVE" || show(level, log) } } });
+for (const f of ["wiki.js", "wiki.css"]) console.log(f, gzipSync(fs.readFileSync(`${here}/out/${f}`)).length, "bytes gzip");

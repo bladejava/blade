@@ -1,0 +1,7 @@
+{
+  "tab": ["Team wiki", "团队知识库"],
+  "said": ["Build a wiki for our team. Everyone can write in it. Claude\u00a0Code can look things up there.", "做一个团队知识库。<wbr>同事都能往里写。<wbr>Claude Code 也能来查。"],
+  "note": ["Recorded: Claude Code asked this program, <wbr>and the answers are word for word.", "这是录下来的：<wbr>Claude Code 真的查了这个程序，<wbr>回答一字未改。"],
+  "file": "Wiki.java",
+  "code": "@Read(ANY_USER)\nList<Page> search(List<String> words) {\n    return Db.list(Page.class, FIND, words);\n}"
+}

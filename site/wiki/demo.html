@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wiki</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="out/wiki.css"><link rel="stylesheet" href="../src/chrome.css"><link rel="stylesheet" href="../src/site.css">
+<!-- demo.html?zh, ?dark, ?zh&dark -->
+<body><div id="wiki" class="app" style="max-width:736px;margin:auto"></div>
+<script type="module">
+const q = new URLSearchParams(location.search), lang = q.has("zh") ? "zh" : "en";
+document.documentElement.lang = lang; document.documentElement.dataset.theme = q.has("dark") ? "dark" : "light";
+(await import("./out/wiki.js")).mount(document.getElementById("wiki"), lang);
+</script>

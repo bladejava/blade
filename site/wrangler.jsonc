@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bladejava-dev",
+  "main": "./worker.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [
+    { "pattern": "bladejava.dev", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/"],
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash"
+  }
+}

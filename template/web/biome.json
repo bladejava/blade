@@ -1,0 +1,18 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!src/components/ui",
+      "!src/blade.ts",
+      "!src/blade.react.ts",
+      "!src/routeTree.gen.ts",
+      "!dist",
+      "!dist-ssr",
+      "!test-results"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } },
+  "css": { "parser": { "tailwindDirectives": true } }
+}

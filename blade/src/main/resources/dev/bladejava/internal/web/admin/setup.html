@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>First Admin Setup — {{APP_NAME}}</title>
+  <style>{{SHARED_CSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Blade Setup <span class="badge">{{APP_NAME}}</span></div>
+    <button type="button" class="btn" onclick="toggleTheme()">Theme</button>
+  </header>
+  <main class="wrap auth">
+    <div id="msg" aria-live="polite"></div>
+    <div class="card">
+      <h2>Create First Admin</h2>
+      <form onsubmit="doSetup(event)">
+        <div class="field"><label for="setup-name">Name</label><input id="setup-name" type="text" name="name" required autocomplete="name"></div>
+        <div class="field"><label for="setup-email">Email</label><input id="setup-email" type="email" name="email" required autocomplete="email"></div>
+        <div class="field"><label for="setup-password">Password (min 10 chars)</label><input id="setup-password" type="password" name="password" required minlength="10" autocomplete="new-password"></div>
+        <button type="submit" class="btn primary" style="width:100%">Create Admin</button>
+      </form>
+    </div>
+  </main>
+  <script>
+{{COMMON_JS}}
+const TOKEN = {{TOKEN_JSON}};
+{{PAGE_JS}}
+  </script>
+</body>
+</html>

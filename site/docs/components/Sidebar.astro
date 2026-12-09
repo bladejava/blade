@@ -1,0 +1,6 @@
+---
+// The contents of the docs, from make.py; the phone menu has the same list.
+import { contents } from "./here";
+const { currentRoute = "/" } = Astro.props;
+---
+<Fragment set:html={contents(currentRoute)} />

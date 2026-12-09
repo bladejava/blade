@@ -1,0 +1,1 @@
+data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cstyle%3Epath{fill:%2342611c}@media(prefers-color-scheme:dark){path{fill:%23b5d68f}}%3C/style%3E%3Cpath d='M0 15Q.2 11.500 1.200 9H4.800Q4 11.800 4 15ZM6.200 15C6.200 8 9.500 3 14.600 1L15.600 2.800C12.300 5.800 10.800 10 10.800 15Z'/%3E%3C/svg%3E

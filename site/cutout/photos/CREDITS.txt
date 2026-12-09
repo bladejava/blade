@@ -1,0 +1,5 @@
+public/samples are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), cropped and made smaller:
+
+dog.jpg    Akshay Madan, https://commons.wikimedia.org/wiki/File:Barlow_Ganj_dog_(Unsplash).jpg
+boots.jpg  Daderot, https://commons.wikimedia.org/wiki/File:Perfection_high-top_sneakers,_1900-1929_-_Bata_Shoe_Museum_-_DSC00727.JPG
+chair.jpg  Andrew Jasso, https://commons.wikimedia.org/wiki/File:Black_Eames_Style_Chair_(Unsplash).jpg

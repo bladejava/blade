@@ -1,0 +1,93 @@
+<noscript><style>.theme,.find,.menu,.stack-tabs,.cutout :is(button,label,input),.trio-bar,.peek-tabs,.plat-tabs,.term-tabs{display:none!important}</style></noscript>
+{chrome}
+<header class="hero" id="main"><canvas class="field" aria-hidden="true"></canvas>
+<div class="w first">
+<div class="left"><div class="words"><p class="eyebrow">[[Full-stack Java for coding agents|给编程 Agent 的 Java 全栈框架]]</p>
+<h1>[[<i>Say what you</i> <i>want to build.</i> <span><i>An hour later</i> <i>it’s online.</i></span>|<i>说出你要做什么，</i><span><i>一小时后它已经上线。</i></span>]]</h1></div>
+<div class="said"><b>[[You tell your agent|你跟 Agent 说]]</b>{said}</div>
+<div class="start">{give}<p class="start-hint">[[Copies a prompt with llms.txt — paste into Claude Code, Codex or Gemini.|复制带 llms.txt 的指令，直接贴给 Claude Code、Codex 或 Gemini。]]</p></div></div>
+<div class="right">{tabs}<div class="product">{panels}</div></div>
+</div></header>
+<div class="facts"><div class="w"><ul class="fact-grid">
+<li><span class="f-ico">{i:cpu}</span><div><b>[[Java 27 bundled|自带 Java 27]]</b><span>[[Zero local JDK setup|免装本地 JDK，即拉即跑]]</span></div></li>
+<li><span class="f-ico">{i:box}</span><div><b>[[1 container + Postgres|1 容器 + 1 Postgres]]</b><span>[[No Redis, no Node in prod|无 Redis，线上不跑 Node]]</span></div></li>
+<li><span class="f-ico">{i:layers}</span><div><b>[[SQL → Java → React|SQL → Java → React]]</b><span>[[Checked before startup|全链路类型，启动前拦错]]</span></div></li>
+<li><span class="f-ico">{i:plug}</span><div><b>[[Built-in MCP|开箱即用 MCP]]</b><span>Claude Code · Codex · Gemini</span></div></li>
+</ul></div></div>
+<main>
+<section id="why"><div class="w"><div class="head"><h2>[[Your agent writes the code. <wbr>You don’t have to read every line.|代码由 Agent 写，<wbr>你不用逐行看。]]</h2><p class="sub">[[We broke the photo site above in three ways. This is what Blade printed.|我们把上面的抠图网站弄坏了三次，<wbr>下面是 Blade 的原始输出。]]</p></div>
+<ul class="why">{why}</ul></div></section>
+
+<section id="stack"><div class="w two"><div class="head"><h2>[[One name, from the table to the page.|同一个名字，<wbr>从表写到页面。]]</h2><p class="sub">[[Rename the column and the program will not start. Rename it in Java and the page will not compile. Your agent finds out before your customers do.|改了列名，<wbr>程序启动不了。<wbr>改了 Java 里的名字，<wbr>页面编译不过。<wbr>先发现的是 Agent，<wbr>不是你的客户。]]</p>
+<div class="chain" aria-hidden="true"><span class="c-node"><b>SQL</b><i>001-start.sql</i></span><span class="c-line"></span><span class="c-node"><b>Java</b><i>Photos.java</i></span><span class="c-line"></span><span class="c-node"><b>React</b><i>app.tsx</i></span></div></div>
+<div class="trio card">
+<div class="trio-bar"><span class="trio-lbl">[[Highlight symbol|联动高亮]]</span><div class="sym-row" role="group" aria-label="[[Highlight symbol|联动高亮]]"><button type="button" class="sym" data-sym="original" aria-pressed="false">original</button><button type="button" class="sym" data-sym="cutout" aria-pressed="true">cutout</button></div><button type="button" class="break-btn" aria-pressed="false">{i:zap}<span>[[Try misspelling cutout|试试把 cutout 拼错]]</span></button></div>
+<figure data-layer="sql"><figcaption><b>[[Table|表]]</b><span>001-start.sql</span>{copy}</figcaption><div class="scroll" tabindex="0" role="group" aria-label="SQL"><pre class="code">{sql}</pre></div></figure>
+<figure data-layer="java"><figcaption><b>[[Method|方法]]</b><span>Photos.java</span>{copy}</figcaption><div class="scroll" tabindex="0" role="group" aria-label="Java"><pre class="code">{java}</pre></div><div class="break-err" role="status" hidden><b>blade run · exit 1</b><span>Photos.java:74: keep has SQL that does not fit the tables: column "cutuot" of relation "photo" does not exist.</span></div></figure>
+<figure data-layer="tsx"><figcaption><b>[[Page|页面]]</b><span>app.tsx</span>{copy}</figcaption><div class="scroll" tabindex="0" role="group" aria-label="React"><pre class="code">{tsx}</pre></div></figure></div></div></section>
+
+<section id="agents"><div class="w"><div class="agent card"><div><h2>[[Your methods are the model’s tools.|你写的方法，<wbr>就是模型的工具。]]</h2><p>[[The model reads the question and picks <code>search</code>, <code>myOrders</code> or <code>refund</code>. A refund pauses at <code>job.ask</code> until an admin says yes — even across restarts.|模型看懂问题，自己挑 <code>search</code>、<code>myOrders</code> 或 <code>refund</code>。退款停在 <code>job.ask</code> 等管理员点头，重启也不丢。]]</p>
+<ol class="flow" aria-label="[[How a refund job runs|退款任务执行流程]]">
+<li><span class="f-dot">1</span><div><b>[[Customer asks|客户提问]]</b><span>[[“The lamp flickers, I want a refund”|「台灯一直闪，我想退款」]]</span></div></li>
+<li><span class="f-dot">2</span><div><b>[[Model picks tools|模型调工具]]</b><span><code>myOrders</code> · <code>search</code> · <code>refund</code></span></div></li>
+<li class="is-wait"><span class="f-dot">3</span><div><b>[[Paused in Postgres|落库暂停]]</b><span><code>job.ask()</code> · [[survives restarts|重启不丢]]</span></div></li>
+<li class="is-ok"><span class="f-dot">4</span><div><b>[[Admin says yes|点头继续]]</b><span><code>markRefunded()</code> · [[Done|退款完成]]</span></div></li>
+</ol>
+<a class="more1" href="{docs}support-agent">[[Build a support agent|做一个客服 Agent]]{i:arrow}</a></div>
+<figure><figcaption><b>[[Methods|方法]]</b><span>Support.java</span>{copy}</figcaption><div class="scroll" tabindex="0" role="group" aria-label="Java"><pre class="code">{support}</pre></div></figure></div></div></section>
+
+<section id="philosophy"><div class="w"><div class="head"><h2>[[Built for agents to get right <wbr>on the first try.|为 Agent 一次写对而设计。]]</h2><p class="sub">[[One clear way for the 80% every product needs; a clean escape hatch to any Maven library, npm package or raw HTTP for the rest.|每个产品都要用的八成只留一种标准写法，<wbr>剩下两成直通<wbr>任意 Maven 库、npm 包与原始 HTTP。]]</p></div>
+<div class="phil card">
+<div class="phil-bar" role="tablist" aria-label="[[Design philosophy|设计哲学]]">
+<button type="button" role="tab" aria-selected="true" data-phil="shift">[[Old stack vs Blade|旧规则 vs Blade]]</button>
+<button type="button" role="tab" aria-selected="false" data-phil="order" tabindex="-1">[[Decision order|取舍顺序]]</button>
+<button type="button" role="tab" aria-selected="false" data-phil="nogo" tabindex="-1">[[What we skip|刻意不做]]</button>
+</div>
+<div class="phil-stack">
+<div class="phil-pane" data-phil-panel="shift">
+<ul class="shift-rows">
+<li><del>[[Built for humans to memorize|框架给人学，靠经验踩坑]]</del><span>{i:arrow}<b>[[Built for agents to write right — humans state goals and verify|框架给 Agent 写，人定需求、看结果]]</b></span></li>
+<li><del>[[Assemble 12 libraries before feature one|开工前先拼十几样组件]]</del><span>{i:arrow}<b>[[DB, auth, API, React, jobs and Docker in one core|数据库、登录、接口、页面、任务、部署开箱一体]]</b></span></li>
+<li><del>[[Find broken SQL and schemas in production|SQL 与改表写错，线上才爆]]</del><span>{i:arrow}<b>[[Refuse to boot — error tells the agent the fix|启动前直接拦死，报错里就是改法]]</b></span></li>
+<li><del>[[Recover crashed workflows by hand|进程挂了靠人查日志补单]]</del><span>{i:arrow}<b>[[Every step in Postgres — resume or ask a human|每步落库，重启续跑，拿不准就问人]]</b></span></li>
+<li><del>[[Done when it runs on localhost|本机能跑就算写完]]</del><span>{i:arrow}<b>[[Done when live on HTTPS, logged in and restorable|有公网 HTTPS、能登录、能恢复才算完]]</b></span></li>
+</ul>
+</div>
+<div class="phil-pane" data-phil-panel="order" hidden>
+<ol class="prio">
+<li><span class="p-num">01</span><div><b>[[Agent writes it right on the first try|Agent 一次写对]]</b><span>[[No main(), no registration, no config files — one idiomatic way for every job.|无 main、无注册表、无配置文件，每个场景只留一种写法。]]</span></div></li>
+<li><span class="p-num">02</span><div><b>[[Mistakes stop at boot, not in prod|错在启动前，不留给线上]]</b><span>[[Real Postgres verifies every SQL query; Java types generate TypeScript directly.|真实 Postgres 校验每条 SQL，Java 类型直出 TypeScript。]]</span></div></li>
+<li><span class="p-num">03</span><div><b>[[Fewer choices, smallest core|少做选择，核心极小]]</b><span>[[Handle the common 80% cleanly; never block standard Java, npm or raw HTTP for the 20%.|常见八成开箱解决，绝不挡住剩下两成的标准库与原生能力。]]</span></div></li>
+<li><span class="p-num">04</span><div><b>[[Zero tax on features you skip|不用的功能零负担]]</b><span>[[Only cross-project pain enters core; unused primitives add zero learning or config.|只有跨项目真痛点进核心，用不到的能力零学习、零配置成本。]]</span></div></li>
+</ol>
+</div>
+<div class="phil-pane phil-dark" data-phil-panel="nogo" hidden>
+<ul class="nogo">
+<li><b><i>×</i>[[Dependency injection|依赖注入容器]]</b><span>{i:arrow}[[Just use new — plain constructors any agent can read.|直接 new，无参构造器一眼看清，不藏魔法。]]</span></li>
+<li><b><i>×</i>[[ORM &amp; query builders|ORM 与查询构造器]]</b><span>{i:arrow}[[Plain Postgres SQL, checked against real tables at startup.|直接写 Postgres SQL，启动时拿真表校验。]]</span></li>
+<li><b><i>×</i>[[Server HTML templates|服务端页面模板]]</b><span>{i:arrow}[[React + generated typed client, bundled with no Node in prod.|React 配强类型客户端，打包进同容器，线上无 Node。]]</span></li>
+<li><b><i>×</i>[[Redis &amp; multi-DB layers|Redis 与多库抽象]]</b><span>{i:arrow}[[Postgres 16+ only — data, queues, approvals and schedules in one DB.|只做 Postgres 16+，数据、队列、审批、定时全在同库。]]</span></li>
+<li><b><i>×</i>[[Proprietary cloud|自建云或安装器]]</b><span>{i:arrow}[[Standard Dockerfile + compose.yaml — zero platform lock-in.|标准 Dockerfile 与 compose.yaml，不锁任何平台。]]</span></li>
+</ul>
+</div>
+</div>
+</div></div></section>
+
+<section id="included"><div class="w"><div class="head"><h2>[[The parts <wbr>you’d add anyway.|这些你迟早要加。]]</h2><p class="sub">[[Pick a category to explore what ships in the box — click any item for its guide.|按场景切换查看内置能力，<wbr>点开每一项看完整用法。]]</p></div>
+<div class="incl card"><div class="incl-bar" role="tablist" aria-label="[[Categories|功能分类]]">{stack_tabs}</div><div class="list-stack">{stack}</div>{peek}</div></div></section>
+
+<section id="live"><div class="w"><div class="head"><h2>[[Deploy is a git push.|上线就是 git push。]]</h2><p class="sub">[[Every project ships with a Dockerfile and compose.yaml. Run locally with Docker Compose, or push to Dokploy, Coolify, Railway, or any container host.|每个项目都带 Dockerfile 和 compose.yaml。<wbr>用 Docker Compose 一行就能跑起来，<wbr>或推给 Dokploy、Coolify、Railway 等<wbr>任何容器平台。]]</p></div>
+<div class="ship card"><div class="ship-l">
+<ol class="way"><li><span class="step">01</span><div><code>git push</code><span class="hint">[[Dockerfile & compose.yaml included|项目自带 Dockerfile 与 compose.yaml]]</span></div></li><li><span class="step">02</span><div><b>[[Docker or your platform builds it|Docker 或平台构建容器]]</b><span class="hint">[[~70 MB image, Java 27 inside, no Node|约 70 MB 镜像，内置 Java 27，无 Node]]</span></div></li><li><span class="step">03</span><div><b class="ok">{i:lock}[[Your own domain|你自己的域名]]</b><span class="hint">[[HTTPS · Postgres · /health 200 OK|HTTPS · Postgres · /health 200 OK]]</span></div></li></ol>
+<div class="plat"><div class="plat-tabs" role="tablist" aria-label="[[Deploy target|部署方式]]"><button type="button" role="tab" aria-selected="true" data-plat="compose">Docker Compose</button><button type="button" role="tab" aria-selected="false" data-plat="dokploy" tabindex="-1">Dokploy</button><button type="button" role="tab" aria-selected="false" data-plat="coolify" tabindex="-1">Coolify</button><button type="button" role="tab" aria-selected="false" data-plat="railway" tabindex="-1">Railway</button></div>
+<div class="plat-info"><span data-plat-lbl>[[Any machine with Docker|任何装了 Docker 的机器]]</span><code data-plat-cmd>docker compose up --build</code><small data-plat-tip>[[Starts app + Postgres 18 (C.UTF-8) with healthcheck and volume|一行拉起应用与 Postgres 18（C.UTF-8），自带健康检查与数据卷]]</small></div></div>
+</div>
+<div class="ship-r"><div class="term-head"><div class="term-tabs" role="tablist" aria-label="[[Deploy files|部署预览]]"><button type="button" role="tab" aria-selected="true" data-term="compose">compose.yaml</button><button type="button" role="tab" aria-selected="false" data-term="docker" tabindex="-1">Dockerfile</button><button type="button" role="tab" aria-selected="false" data-term="boot" tabindex="-1">/health</button></div><span class="term-badge" data-term-badge>app + postgres:18</span></div>
+<div class="term-stack"><pre class="term" data-term-panel="compose">{compose}</pre>
+<pre class="term" data-term-panel="docker" hidden>{dockerfile}</pre>
+<pre class="term" data-term-panel="boot" hidden>{bootlog}</pre></div></div></div></div></section>
+
+<section id="asked"><div class="w"><div class="head"><h2>[[Before you try it.|试之前，<wbr>你可能想问。]]</h2></div><dl class="asked">{asked}</dl></div></section>
+</main>
+<div class="end"><canvas class="field" aria-hidden="true"></canvas><div class="in w"><h2>[[What do you want to build?|你想做什么？]]</h2><p>{tell}</p><blockquote>{say}</blockquote>{give}</div></div>
+{footer}

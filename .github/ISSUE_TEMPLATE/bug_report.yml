@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a bug in Blade engine, CLI, template, or docs
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Steps, SQL, Java method, or command (`./blade check`, `./blade run`, `./blade replay <job-id>`) to reproduce.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS (macOS/Linux/Windows), Blade version, Postgres version"
+    validations:
+      required: true

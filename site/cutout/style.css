@@ -1,0 +1,10 @@
+@layer theme, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities) source(none) important;
+@theme inline {
+  --color-background: var(--card); --color-foreground: var(--ink); --color-card: var(--card); --color-card-foreground: var(--ink);
+  --color-primary: var(--btn); --color-primary-foreground: var(--onbtn); --color-muted: var(--tile); --color-muted-foreground: var(--soft);
+  --color-accent: var(--tile); --color-accent-foreground: var(--ink); --color-border: var(--line); --color-input: var(--rule); --color-ring: var(--leaf);
+  --color-destructive: light-dark(#b3261e, #ff8a7a); --color-destructive-foreground: #fff; --radius-sm: 3px;
+}
+@theme { --radius-md: 4px; }

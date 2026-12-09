@@ -1,0 +1,11 @@
+<!doctype html>
+<!-- serve site/ and open /helper/demo.html, with ?zh and ?dark -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>helper</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="../src/chrome.css"><link rel="stylesheet" href="../src/site.css"><link rel="stylesheet" href="out/helper.css">
+<style>body{margin:0}#here{max-width:736px;margin:0 auto}</style></head><body><div id="here" class="app"></div>
+<script type="module">
+import { mount } from "./out/helper.js";
+const ask = new URLSearchParams(location.search), lang = ask.has("zh") ? "zh" : "en";
+document.documentElement.lang = lang; if (ask.has("dark")) document.documentElement.dataset.theme = "dark"; else document.documentElement.dataset.theme = "light";
+mount(document.getElementById("here"), lang);
+</script></body></html>

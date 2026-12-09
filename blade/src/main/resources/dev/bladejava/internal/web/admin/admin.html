@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blade — {{APP_NAME}}</title>
+  <style>{{SHARED_CSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Blade <span class="badge">{{APP_NAME}}</span></div>
+    <div class="row">
+      <a class="btn" href="/blade/account">Account &amp; Tokens</a>
+      <button type="button" class="btn" onclick="toggleTheme()">Theme</button>
+      <button type="button" class="btn" onclick="logout()">Sign out</button>
+    </div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Blade sections">
+    <button type="button" class="tab" role="tab" data-tab="questions" aria-selected="true">Questions</button>
+    <button type="button" class="tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    <button type="button" class="tab" role="tab" data-tab="jobs" aria-selected="false">Jobs</button>
+    <button type="button" class="tab" role="tab" data-tab="users" aria-selected="false">Users</button>
+    <button type="button" class="tab" role="tab" data-tab="tables" aria-selected="false">Tables</button>
+    <button type="button" class="tab" role="tab" data-tab="actions" aria-selected="false">Actions</button>
+    <button type="button" class="tab" role="tab" data-tab="mail" aria-selected="false">Mail</button>
+    <button type="button" class="tab" role="tab" data-tab="errors" aria-selected="false">Errors</button>
+    <button type="button" class="tab" role="tab" data-tab="usage" aria-selected="false">AI Usage</button>
+    <button type="button" class="tab" role="tab" data-tab="tokens" aria-selected="false">Tokens</button>
+  </nav>
+  <main class="wrap">
+    <div id="banner" aria-live="polite"></div>
+    <section id="panel"></section>
+  </main>
+  <script>
+{{COMMON_JS}}
+{{PAGE_JS}}
+  </script>
+</body>
+</html>
