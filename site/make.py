@@ -280,6 +280,9 @@ if (M/'src'/'favicon.ico').exists():
     shutil.copy2(M/'src'/'favicon.ico', OUT/'favicon.ico')
 if (M/'src'/'og-image.png').exists():
     shutil.copy2(M/'src'/'og-image.png', OUT/'og-image.png')
+if (M/'src'/'verify').is_dir():
+    for f in (M/'src'/'verify').glob('*.txt'):
+        shutil.copy2(f, OUT/f.name)
 if (BLADE/'.github'/'assets').is_dir():
     (OUT/'assets').mkdir(exist_ok=True)
     for f in (BLADE/'.github'/'assets').glob('readme-header-*.png'):
