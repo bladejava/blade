@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Account — {{APP_NAME}}</title>
+  <style>{{SHARED_CSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Account <span class="badge">{{APP_NAME}}</span></div>
+    <div class="row">
+      <a class="btn" href="/blade">Admin</a>
+      <button type="button" class="btn" onclick="toggleTheme()">Theme</button>
+      <button type="button" class="btn" onclick="logout()">Sign out</button>
+    </div>
+  </header>
+  <main class="wrap acct">
+    <div id="msg" aria-live="polite"></div>
+    <div class="card">
+      <h3>Personal API Tokens</h3>
+      <form onsubmit="createTok(event)" class="row">
+        <input type="text" name="name" placeholder="Token name" required style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg)">
+        <button type="submit" class="btn primary">Create Token</button>
+      </form>
+      <div id="tokens" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h3>Two-Factor Authentication (TOTP)</h3>
+      <button type="button" class="btn primary" onclick="setup2fa()">Setup 2FA</button>
+      <div id="tfa-box"></div>
+    </div>
+  </main>
+  <script>
+{{COMMON_JS}}
+{{PAGE_JS}}
+  </script>
+</body>
+</html>

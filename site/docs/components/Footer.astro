@@ -1,0 +1,5 @@
+---
+import chrome from "../chrome.json";
+const { locale } = Astro.props;
+---
+<Fragment set:html={chrome.footer[locale === "zh" ? 1 : 0]} />

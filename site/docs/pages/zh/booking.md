@@ -1,0 +1,131 @@
+# 做一个带收款的预约应用
+
+客人申请时段，店主同意后客人付款。一个类、两张表。
+
+## 创建时段表与预约表
+
+```sql
+create table slot (
+    id        bigint generated always as identity primary key,
+    starts_at timestamptz not null,
+    price     numeric(10, 2) not null
+);
+create table booking (
+    id        bigint generated always as identity primary key,
+    slot      bigint not null references slot,
+    guest     bigint not null,
+    status    text not null default 'ASKED',
+    pay_url   text,
+    to_pay_at timestamptz
+);
+create unique index on booking (slot) where status in ('ASKED', 'TO_PAY', 'PAID');
+```
+
+## 处理预约、审批与支付
+
+```java
+package studio;
+
+import dev.bladejava.*;
+import java.math.*;
+import java.time.*;
+import java.util.*;
+import static dev.bladejava.Who.*;
+
+class Bookings {
+    enum Status { ASKED, DECLINED, TO_PAY, PAID, EXPIRED, REFUND }
+    record Slot(long id, Instant startsAt, BigDecimal price) {}
+    record Booking(long id, Instant startsAt, BigDecimal price, Status status, Optional<String> payUrl) {}
+
+    final Stripe stripe = new Stripe();
+
+    @Read(EVERYONE) List<Slot> slots() {
+        return Db.list(Slot.class, """
+            select id, starts_at, price from slot
+            where starts_at > now() and not exists (
+                select from booking where slot = slot.id and status in ('ASKED', 'TO_PAY', 'PAID'))
+            order by starts_at""");
+    }
+
+    @Read List<Booking> bookings(User me) {
+        return Db.list(Booking.class, """
+            select b.id, s.starts_at, s.price, b.status, b.pay_url
+            from booking b join slot s on s.id = b.slot
+            where b.guest = ? order by b.id desc""", me.id());
+    }
+
+    @Write(about = "Ask for a slot. The studio says yes or no, then the guest has a day to pay.")
+    Status book(Job job, User me, long slot) {
+        var booking = job.save(this::hold, me.id(), slot);
+        if (!job.ask("%s asks for %s. Accept?".formatted(me.name(), booking.startsAt())))
+            return job.save(this::decline, booking.id());
+        var url = job.retry(stripe::checkout, booking, job.key());
+        return job.save(this::toPay, booking.id(), url);
+    }
+
+    @Write(EVERYONE) void paid(Request request) {
+        var booking = stripe.paidBooking(request);
+        Db.run("""
+            update booking set status = case status when 'TO_PAY' then 'PAID' else 'REFUND' end
+            where id = ? and status in ('TO_PAY', 'EXPIRED')""", booking);
+    }
+
+    @Write(at = "*/10 * * * *") void expire() {
+        Db.run("update booking set status = 'EXPIRED' where status = 'TO_PAY' and to_pay_at < now() - interval '1 day'");
+    }
+
+    Booking hold(long guest, long slot) {
+        if (Db.one(Long.class, "select count(*) from booking where guest = ? and status in ('ASKED', 'TO_PAY')", guest) >= 3)
+            throw Problem.conflict("You already hold three slots.").code("too_many_held");
+        if (Db.one(Long.class, "select count(*) from booking where slot = ? and status in ('ASKED', 'TO_PAY', 'PAID')", slot) > 0)
+            throw Problem.conflict("This slot is taken.").code("slot_taken");
+        return Db.one(Booking.class, """
+            with b as (insert into booking (guest, slot) values (?, ?) returning *)
+            select b.id, s.starts_at, s.price, b.status, b.pay_url from b join slot s on s.id = b.slot""", guest, slot);
+    }
+
+    Status decline(long id) {
+        return Db.one(Status.class, "update booking set status = 'DECLINED' where id = ? and status = 'ASKED' returning status", id);
+    }
+
+    Status toPay(long id, String url) {
+        return Db.one(Status.class, """
+            update booking set status = 'TO_PAY', pay_url = ?, to_pay_at = now()
+            where id = ? and status = 'ASKED' returning status""", url, id);
+    }
+}
+```
+
+上面的 `Stripe` 类见[接入 Stripe 收款](stripe.md)。
+
+## 前端展示时段并预约
+
+```tsx
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api } from "./blade"; // 根据 Java 方法自动生成
+import { mutation, query } from "./blade.react";
+
+export function Slots() {
+  const slots = useQuery(query(api.bookings.slots));
+  const book = useMutation(mutation(api.bookings.book));
+  return slots.data?.map(slot =>
+    <button key={slot.id} onClick={() => book.mutate({ slot: slot.id })}>{slot.startsAt}</button>);
+}
+```
+
+## 覆盖的边界情况
+
+- 两位客人抢同一个时段：后到者收到 409 与错误码 `slot_taken`（“This slot is taken.”）。
+- 店主思考期间服务器重启：审批问题依然存在。
+- 客人超过一天未付款：时段自动释放。
+- 付款回调来晚了：预约状态标记为 `REFUND`。
+
+## 限制
+
+- `REFUND` 只是提醒记录，请到 Stripe 后台手动退款。
+
+## 下一步
+
+- [接入 Stripe 收款](stripe.md)
+- [人工审批](ask.md)
+- [定时任务](schedules.md)

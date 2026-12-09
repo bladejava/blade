@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in — {{APP_NAME}}</title>
+  <style>{{SHARED_CSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Blade <span class="badge">{{APP_NAME}}</span></div>
+    <button type="button" class="btn" onclick="toggleTheme()">Theme</button>
+  </header>
+  <main class="wrap auth">
+    <div id="msg" aria-live="polite"></div>
+    <div id="view-login" class="card">
+      <h2>Sign in</h2>
+      <form onsubmit="doLogin(event)">
+        <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" name="email" required autocomplete="email"></div>
+        <div class="field"><label for="login-password">Password</label><input id="login-password" type="password" name="password" required autocomplete="current-password"></div>
+        <button type="submit" class="btn primary" style="width:100%">Sign in</button>
+      </form>
+      <div id="providers" class="row" style="margin-top:12px"></div>
+      <p class="muted"><a href="#" onclick="showView('email-code');return false">Sign in with email code</a> · <a href="#" onclick="showView('signup');return false">Create an account</a></p>
+    </div>
+    <div id="view-email-code" class="card" style="display:none">
+      <h2>Sign in with email code</h2>
+      <form id="email-request-form" onsubmit="doEmailRequest(event)">
+        <div class="field"><label for="otp-email">Email</label><input id="otp-email" type="email" name="email" required autocomplete="email"></div>
+        <button type="submit" class="btn primary" style="width:100%">Send 6-digit code</button>
+      </form>
+      <form id="email-verify-form" style="display:none;margin-top:12px" onsubmit="doEmailVerify(event)">
+        <div class="field"><label for="otp-code">6-digit code</label><input id="otp-code" type="text" name="code" inputmode="numeric" maxlength="6" required autocomplete="one-time-code"></div>
+        <button type="submit" class="btn primary" style="width:100%">Verify and sign in</button>
+      </form>
+      <p class="muted"><a href="#" onclick="showView('login');return false">Sign in with password</a></p>
+    </div>
+    <div id="view-magic" class="card" style="display:none">
+      <h2>Complete sign in</h2>
+      <p class="muted">Click below to finish signing in with your email link.</p>
+      <button type="button" class="btn primary" style="width:100%" onclick="doMagicVerify()">Continue sign in</button>
+      <p class="muted"><a href="#" onclick="showView('login');return false">Back to sign in</a></p>
+    </div>
+    <div id="view-signup" class="card" style="display:none">
+      <h2>Create account</h2>
+      <form onsubmit="doSignup(event)">
+        <div class="field"><label for="signup-name">Name</label><input id="signup-name" type="text" name="name" required autocomplete="name"></div>
+        <div class="field"><label for="signup-email">Email</label><input id="signup-email" type="email" name="email" required autocomplete="email"></div>
+        <div class="field"><label for="signup-password">Password (min 10 chars)</label><input id="signup-password" type="password" name="password" required minlength="10" autocomplete="new-password"></div>
+        <div class="field" id="invite-field" style="display:none"><label for="invite-input">Invite code</label><input type="text" name="invite" id="invite-input"></div>
+        <button type="submit" class="btn primary" style="width:100%">Sign up</button>
+      </form>
+      <p class="muted"><a href="#" onclick="showView('login');return false">Back to sign in</a></p>
+    </div>
+    <div id="view-2fa" class="card" style="display:none">
+      <h2>Two-factor code</h2>
+      <form onsubmit="do2fa(event)">
+        <div class="field"><label for="tfa-code">Authenticator or recovery code</label><input id="tfa-code" type="text" name="code" required autocomplete="one-time-code"></div>
+        <button type="submit" class="btn primary" style="width:100%">Verify</button>
+      </form>
+    </div>
+    <div id="view-reset" class="card" style="display:none">
+      <h2>Reset password</h2>
+      <form onsubmit="doReset(event)">
+        <input type="hidden" name="token" id="reset-token">
+        <div class="field"><label for="reset-password">New password (min 10 chars)</label><input id="reset-password" type="password" name="newPassword" required minlength="10" autocomplete="new-password"></div>
+        <button type="submit" class="btn primary" style="width:100%">Set new password</button>
+      </form>
+    </div>
+  </main>
+  <script>
+{{COMMON_JS}}
+{{PAGE_JS}}
+  </script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+---
+// The logo leads back to the homepage, which lives beside the docs and not inside them.
+import mark from "../logo.svg?raw";
+const { locale } = Astro.props;
+const zh = locale === "zh";
+const home = import.meta.env.BASE_URL.replace(/docs\/?$/, "") + (zh ? "zh.html" : "");
+---
+<a href={home} aria-label={zh ? "Blade 首页" : "Blade home"} style="display:inline-flex;align-items:center;min-height:44px"><Fragment set:html={mark.replace("<svg ", '<svg style="height:22px;width:auto" ')} /></a>

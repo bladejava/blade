@@ -1,0 +1,12 @@
+---
+// The header of the homepage, made by make.py. Its menu holds the docs list on a phone, so Blume's drawer is not needed.
+import chrome from "../chrome.json";
+import { contents, place } from "./here";
+const { route = "/" } = Astro.props;
+const { i, page, part } = place(route);
+const html = chrome.header[i].replaceAll("{other}", `/m/docs/${i ? "" : "zh/"}${page && page + "/"}`).replace("{toc}", () => contents(route))
+  .replaceAll(`data-m="${part === "scenarios" || part === "reference" ? part : "docs"}"`, 'aria-current="true"');
+---
+<style is:inline set:html={chrome.css}></style>
+<Fragment set:html={html} />
+<script is:inline set:html={`document.addEventListener("DOMContentLoaded",()=>{${chrome.js}})`}></script>

@@ -1,0 +1,140 @@
+#!/bin/sh
+# ./blade starts every Blade command for this project, such as ./blade run. Keep it in Git.
+#
+# The first time, it brings Blade @BLADE_VERSION@ and the Java that Blade runs on into ~/.blade, and checks
+# both against the SHA-256 written here. It never looks for a Java on this computer and changes nothing
+# else: not PATH, not JAVA_HOME, not the Java that is there. No administrator rights are needed.
+#
+#   BLADE_DOWNLOAD  where Blade and its Java come from: an address, a directory or a file:// address
+#   HTTPS_PROXY, NO_PROXY  as curl reads them
+set -eu
+
+version=@BLADE_VERSION@
+blade_sha256=@BLADE_SHA256@
+java_version=27.0.1.1+4
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+system=$(uname -s)-$(uname -m)
+# A terminal under Rosetta says x86_64 on an Apple chip.
+if [ "$system" = Darwin-x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
+  system=Darwin-arm64
+fi
+case $system in
+  Linux-x86_64)
+    java_file=OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz
+    java_sha256=005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107 ;;
+  Linux-aarch64 | Linux-arm64)
+    java_file=OpenJDK27U-jdk_aarch64_linux_hotspot_27.0.1.1_4.tar.gz
+    java_sha256=fc6986815165fc9506eb6a01ace00942f5c91c993102355ab01cea3e2de9736d ;;
+  Darwin-arm64)
+    java_file=OpenJDK27U-jdk_aarch64_mac_hotspot_27.0.1.1_4.tar.gz
+    java_sha256=bd5ff11de5e247372e8b27df700938bd02fe8fe81e24cd297e1daeb027d3151b ;;
+  *)
+    fail "Blade has no Java for $(uname -s) on $(uname -m). It runs on Linux (x64, arm64), macOS (Apple chips) and Windows (x64)." ;;
+esac
+if [ -f /etc/alpine-release ]; then
+  fail "Blade's Java needs the GNU C library, which Alpine does not have. Use a Debian or Ubuntu image."
+fi
+if [ -z "${HOME:-}" ]; then
+  fail "HOME is not set, so Blade does not know where ~/.blade is. Set HOME to your home directory."
+fi
+
+home=$HOME/.blade
+if [ -n "${BLADE_DOWNLOAD:-}" ]; then
+  blade_from=${BLADE_DOWNLOAD%/}
+  java_from=$blade_from
+else
+  blade_from=https://github.com/bladejava/blade/releases/download/v$version
+  java_from=https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4
+fi
+
+# wget reads these only in small letters, curl some of them.
+if [ -n "${HTTPS_PROXY:-}" ] && [ -z "${https_proxy:-}" ]; then https_proxy=$HTTPS_PROXY; export https_proxy; fi
+if [ -n "${HTTP_PROXY:-}" ] && [ -z "${http_proxy:-}" ]; then http_proxy=$HTTP_PROXY; export http_proxy; fi
+if [ -n "${NO_PROXY:-}" ] && [ -z "${no_proxy:-}" ]; then no_proxy=$NO_PROXY; export no_proxy; fi
+
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
+
+unreachable() {
+  fail "Could not download $1. Behind a proxy, set HTTPS_PROXY, and NO_PROXY for the hosts to reach directly. Without a network, set BLADE_DOWNLOAD to a directory that has $2."
+}
+
+# fetch FROM NAME SHA256 FILE: FILE is there whole and checked, or not at all. A download that was cut off goes on
+# where it stopped the next time.
+fetch() {
+  from=$1
+  name=$2
+  want=$3
+  dest=$4
+  part=$dest.part
+  url=$from/$name
+  case $from in
+    http://* | https://*)
+      echo "Downloading $url, once, into $dest"
+      if command -v curl >/dev/null 2>&1; then
+        tries=0
+        # Under 1 KB a second for 20 seconds counts as cut off.
+        until curl -fsSL --connect-timeout 20 --speed-limit 1000 --speed-time 20 -C - -o "$part" "$url"; do
+          case $? in 22 | 33 | 36) rm -f "$part" ;; esac # this server cannot go on in the middle
+          tries=$((tries + 1))
+          if [ $tries -ge 5 ]; then unreachable "$url" "$name"; fi
+          sleep 1
+        done
+      elif command -v wget >/dev/null 2>&1; then
+        wget -q -T 20 -c -O "$part" "$url" || { rm -f "$part"; wget -q -T 20 -O "$part" "$url"; } || unreachable "$url" "$name"
+      else
+        fail "Blade needs curl or wget to download $url. Install one of them, or set BLADE_DOWNLOAD to a directory that has $name."
+      fi ;;
+    *)
+      source=${from#file://}
+      source=${source#localhost}
+      if [ "$source" != "$from" ]; then source=$(printf '%s' "$source" | sed 's/%20/ /g'); fi
+      cp "$source/$name" "$part" 2>/dev/null ||
+        fail "There is no $source/$name. Set BLADE_DOWNLOAD to a directory that has $name." ;;
+  esac
+  if [ "$(sha256 "$part")" != "$want" ]; then
+    rm -f "$part"
+    fail "What came from $url does not match its SHA-256. Nothing was installed. Run the command again; if it happens again, something on the way changes it."
+  fi
+  mv -f "$part" "$dest"
+}
+
+jar=$home/blade/$version/blade-cli.jar
+if [ ! -f "$jar" ]; then
+  mkdir -p "$home/blade/$version"
+  fetch "$blade_from" blade-cli.jar "$blade_sha256" "$jar"
+fi
+
+java_home=$home/java/$java_version
+if [ ! -d "$java_home" ]; then
+  mkdir -p "$home/java"
+  archive=$home/java/$java_file
+  if [ ! -f "$archive" ]; then fetch "$java_from" "$java_file" "$java_sha256" "$archive"; fi
+  # Unpacked next to its place, then renamed: a run that is cut off leaves no half Java behind.
+  for left in "$home/java/.unpack."*; do
+    if [ -d "$left" ] && ! kill -0 "${left##*.}" 2>/dev/null; then rm -rf "$left"; fi
+  done
+  unpack=$home/java/.unpack.$$
+  mkdir "$unpack"
+  if ! tar -xzf "$archive" -C "$unpack"; then
+    rm -rf "$unpack" "$archive"
+    fail "Could not unpack $archive. Run the command again."
+  fi
+  for top in "$unpack"/*; do :; done
+  if [ ! -d "$java_home" ]; then mv "$top" "$java_home"; fi
+  rm -rf "$unpack" "$archive"
+fi
+java=$java_home/bin/java
+if [ ! -x "$java" ]; then java=$java_home/Contents/Home/bin/java; fi
+
+# An option left over from an older Java stops a new one before Blade can say a word.
+unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS CLASSPATH
+JAVA_HOME=${java%/bin/java}
+export JAVA_HOME
+exec "$java" "-Duser.home=$HOME" -jar "$jar" "$@"

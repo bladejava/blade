@@ -1,0 +1,13 @@
+<script>
+(() => {
+  let seen;
+  setInterval(async () => {
+    try {
+      const answer = await fetch("/");
+      const text = await answer.text();
+      if (seen && answer.ok && seen !== text) location.reload();
+      if (answer.ok) seen = text;
+    } catch {} // the program is restarting
+  }, 700);
+})();
+</script>

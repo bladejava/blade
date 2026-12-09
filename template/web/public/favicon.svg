@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#18181b">
+  <title>Workspace</title>
+  <style>@media (prefers-color-scheme: dark) { path { fill: #fafafa } }</style>
+  <path d="M2 30A30.778 30.778 0 0 1 4.436 18H11.66A44.2 44.2 0 0 0 10 30ZM12 30A30.778 30.778 0 0 1 30 2A44.2 44.2 0 0 0 20 30Z"/>
+</svg>

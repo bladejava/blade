@@ -1,0 +1,16 @@
+{
+ "tab": [
+  "AI refund support",
+  "AI 退款客服"
+ ],
+ "said": [
+  "Build a support agent for my shop. It looks up orders and answers. Refunds wait for my yes.",
+  "给我的店做个 AI 客服。<wbr>它自己查订单、回客人。<wbr>退款要我点头。"
+ ],
+ "note": [
+  "Recorded from the real program, <wbr>with Claude Code as the agent.",
+  "这是真程序录下来的，<wbr>客服由 Claude Code 担任。"
+ ],
+ "file": "Support.java",
+ "code": "if (job.ask(question))\n    return job.save(this::markRefunded, order.id());"
+}

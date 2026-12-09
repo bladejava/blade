@@ -1,0 +1,246 @@
+{
+ "en": {
+  "before": {
+   "customer": "Ann",
+   "order": {
+    "id": 2,
+    "item": "Studio lamp",
+    "amount": "49.00",
+    "status": "PAID"
+   },
+   "state": "asking",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "The studio lamp I got last week flickers. I want my money back."
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "I've requested a full refund of 49.00 for your studio lamp, and it's now waiting for the shop owner's approval, so it isn't confirmed yet. Under our policy, faulty items are refunded in full within 30 days and you can keep the item; once approved, the money arrives within 5 business days."
+    }
+   ]
+  },
+  "yes": {
+   "customer": "Ann",
+   "order": {
+    "id": 2,
+    "item": "Studio lamp",
+    "amount": "49.00",
+    "status": "REFUNDED"
+   },
+   "state": "done",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "The studio lamp I got last week flickers. I want my money back."
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "I've requested a full refund of 49.00 for your studio lamp, and it's now waiting for the shop owner's approval, so it isn't confirmed yet. Under our policy, faulty items are refunded in full within 30 days and you can keep the item; once approved, the money arrives within 5 business days."
+    },
+    {
+     "who": "owner",
+     "yes": true
+    },
+    {
+     "who": "tool",
+     "tool": "blade_job"
+    },
+    {
+     "who": "agent",
+     "text": "Good news, Ann: your refund of $49.00 for the studio lamp has been approved. The money should arrive within 5 business days, and you can keep the lamp."
+    }
+   ]
+  },
+  "no": {
+   "customer": "Ann",
+   "order": {
+    "id": 2,
+    "item": "Studio lamp",
+    "amount": "49.00",
+    "status": "PAID"
+   },
+   "state": "failed",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "The studio lamp I got last week flickers. I want my money back."
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "I've requested a full refund of 49.00 for your studio lamp, and it's now waiting for the shop owner's approval, so it isn't confirmed yet. Under our policy, faulty items are refunded in full within 30 days and you can keep the item; once approved, the money arrives within 5 business days."
+    },
+    {
+     "who": "owner",
+     "yes": false
+    },
+    {
+     "who": "tool",
+     "tool": "blade_job"
+    },
+    {
+     "who": "agent",
+     "text": "I'm sorry, Ann: the shop declined the refund for your studio lamp, so nothing was refunded, and no reason was given. Our policy does cover faulty items within 30 days, with the shop approving each refund, so I suggest contacting the shop directly, describing the flickering (a short video would help) and asking them to reconsider."
+    }
+   ]
+  }
+ },
+ "zh": {
+  "before": {
+   "customer": "小林",
+   "order": {
+    "id": 2,
+    "item": "台灯",
+    "amount": "49.00",
+    "status": "PAID"
+   },
+   "state": "asking",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "上周买的台灯一直闪，我想退款。"
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "很抱歉台灯一直闪，我已为您的台灯订单（49.00）提交退款申请，目前正在等店主同意，还未退款。按政策，30 天内有问题的商品可全额退款且无需寄回，店主同意后款项会在 5 个工作日内到账。"
+    }
+   ]
+  },
+  "yes": {
+   "customer": "小林",
+   "order": {
+    "id": 2,
+    "item": "台灯",
+    "amount": "49.00",
+    "status": "REFUNDED"
+   },
+   "state": "done",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "上周买的台灯一直闪，我想退款。"
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "很抱歉台灯一直闪，我已为您的台灯订单（49.00）提交退款申请，目前正在等店主同意，还未退款。按政策，30 天内有问题的商品可全额退款且无需寄回，店主同意后款项会在 5 个工作日内到账。"
+    },
+    {
+     "who": "owner",
+     "yes": true
+    },
+    {
+     "who": "tool",
+     "tool": "blade_job"
+    },
+    {
+     "who": "agent",
+     "text": "店主已同意，您的台灯订单已退款 49.00，款项会在 5 个工作日内到账。台灯不用寄回。"
+    }
+   ]
+  },
+  "no": {
+   "customer": "小林",
+   "order": {
+    "id": 2,
+    "item": "台灯",
+    "amount": "49.00",
+    "status": "PAID"
+   },
+   "state": "failed",
+   "lines": [
+    {
+     "who": "customer",
+     "text": "上周买的台灯一直闪，我想退款。"
+    },
+    {
+     "who": "tool",
+     "tool": "myOrders"
+    },
+    {
+     "who": "tool",
+     "tool": "search"
+    },
+    {
+     "who": "tool",
+     "tool": "refund"
+    },
+    {
+     "who": "agent",
+     "text": "很抱歉台灯一直闪，我已为您的台灯订单（49.00）提交退款申请，目前正在等店主同意，还未退款。按政策，30 天内有问题的商品可全额退款且无需寄回，店主同意后款项会在 5 个工作日内到账。"
+    },
+    {
+     "who": "owner",
+     "yes": false
+    },
+    {
+     "who": "tool",
+     "tool": "blade_job"
+    },
+    {
+     "who": "agent",
+     "text": "很抱歉，店主没有同意这次退款申请，所以您的台灯订单（49.00）没有退款。系统里没有说明拒绝原因，建议您联系店主，说明台灯一直闪烁的情况（最好附上视频），政策规定 30 天内有问题的商品可以全额退款。"
+    }
+   ]
+  }
+ }
+}

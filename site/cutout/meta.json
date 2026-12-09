@@ -1,0 +1,7 @@
+{
+  "tab": ["AI photo cutout", "AI 抠图"],
+  "said": ["Build an AI site that cuts out photo backgrounds. 3 photos free, then $5 for 20. If the server dies, never charge twice.", "做一个 AI 抠图网站。<wbr>先送 3 张，<wbr>之后 $5 买 20 张。<wbr>服务器挂了，<wbr>也不许多扣。"],
+  "note": ["Plain Java method references — no DSL. Samples were cut by this app; uploads run live.", "标准 Java 方法引用，无自造 DSL。<wbr>示例图由本程序实抠，<wbr>你传的图会当场实跑。"],
+  "file": "Photos.java",
+  "code": "var id = job.save(this::charge, me.id(), photo);\nvar cutout = job.retry(model::removeBackground, photo);\nreturn job.save(this::keep, id, cutout);"
+}

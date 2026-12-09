@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reset password — {{APP_NAME}}</title>
+  <style>{{SHARED_CSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Blade <span class="badge">{{APP_NAME}}</span></div>
+    <button type="button" class="btn" onclick="toggleTheme()">Theme</button>
+  </header>
+  <main class="wrap auth">
+    <div id="msg" aria-live="polite"></div>
+    <div id="reset-card" class="card">
+      <h2>Reset password</h2>
+      <form onsubmit="doReset(event)">
+        <div class="field"><label for="reset-password">New password (min 10 chars)</label><input id="reset-password" type="password" name="newPassword" required minlength="10" autocomplete="new-password"></div>
+        <button type="submit" class="btn primary" style="width:100%">Set new password</button>
+      </form>
+      <p class="muted"><a href="/blade/login">Back to sign in</a></p>
+    </div>
+  </main>
+  <script>
+{{COMMON_JS}}
+const TOKEN = {{TOKEN_JSON}};
+{{PAGE_JS}}
+  </script>
+</body>
+</html>
