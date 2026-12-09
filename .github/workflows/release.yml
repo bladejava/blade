@@ -74,4 +74,5 @@ jobs:
           sha256sum blade-cli.jar > blade-cli.jar.sha256
           gh release create "$GITHUB_REF_NAME" blade-cli.jar blade-cli.jar.sha256 --verify-tag \
             --prerelease="$PRERELEASE" --title "Blade ${GITHUB_REF_NAME#v}" \
-            --notes "The library is on Maven Central as \`dev.bladejava:blade:${GITHUB_REF_NAME#v}\`."
+            --generate-notes \
+            --notes "Maven Central: \`dev.bladejava:blade:${GITHUB_REF_NAME#v}\` · Docs: https://bladejava.dev"

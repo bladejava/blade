@@ -1,0 +1,57 @@
+name: Deploy Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'blade-cli/src/main/resources/dev/bladejava/cli/docs/**'
+      - 'e2e/facts.json'
+      - 'e2e/drift.py'
+      - 'README.md'
+      - 'README_CN.md'
+      - '.github/assets/readme-header-*.png'
+      - '.github/workflows/site.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/docs/package-lock.json
+      - name: Check consistency (drift)
+        run: python3 e2e/drift.py
+      - name: Install docs builder
+        working-directory: site/docs
+        run: npm ci
+      - name: Build production site
+        env:
+          SITE: https://bladejava.dev
+        run: |
+          python3 site/make.py docs draft
+          test -f site/dist/robots.txt
+          test -f site/dist/sitemap.xml
+          ! grep -rl 'noindex' site/dist/
+      - name: Deploy to Cloudflare Workers (bladejava.dev)
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler deploy
