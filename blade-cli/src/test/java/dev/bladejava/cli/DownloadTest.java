@@ -9,10 +9,14 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DownloadTest {
     @TempDir
@@ -44,6 +48,38 @@ class DownloadTest {
             var target = dir.resolve("home").resolve("tool");
             Download.install(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/file"), Download.sha256(whole),
                     target, (file, into) -> Files.copy(file, into.resolve("file")), "");
+            assertArrayEquals(content, Files.readAllBytes(target.resolve("file")));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void retriesTransientRateLimitAndSendsUserAgent() throws Exception {
+        var content = "hello blade mirror".getBytes();
+        var whole = Files.write(dir.resolve("small"), content);
+        var attempts = new AtomicInteger();
+        var ua = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress(InetAddress.ofLiteral("127.0.0.1"), 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", exchange -> {
+            ua.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+            if (attempts.incrementAndGet() <= 2) {
+                exchange.sendResponseHeaders(429, -1);
+                exchange.close();
+                return;
+            }
+            exchange.sendResponseHeaders(200, content.length);
+            exchange.getResponseBody().write(content);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var target = dir.resolve("home2").resolve("tool");
+            Download.install(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/file"), Download.sha256(whole),
+                    target, (file, into) -> Files.copy(file, into.resolve("file")), "");
+            assertEquals(3, attempts.get());
+            assertTrue(ua.get() != null && ua.get().startsWith("blade-cli/"), "User-Agent=" + ua.get());
             assertArrayEquals(content, Files.readAllBytes(target.resolve("file")));
         } finally {
             server.stop(0);

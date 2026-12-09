@@ -42,9 +42,13 @@ final class Download {
         void into(Path file, Path dir) throws IOException;
     }
 
+    private static final String CENTRAL = "https://repo1.maven.org/maven2";
+    private static final String CENTRAL_FALLBACK = "https://maven-central.storage-download.googleapis.com/maven2";
+    private static final String USER_AGENT = "blade-cli/3.0";
+
     /** Maven Central, or the mirror of it in BLADE_MIRROR: an address, or a directory on this computer. */
     static String central() {
-        return given("BLADE_MIRROR", "https://repo1.maven.org/maven2");
+        return given("BLADE_MIRROR", CENTRAL);
     }
 
     /** Where ./blade gets Blade and its Java when BLADE_DOWNLOAD is set; otherwise the usual address. */
@@ -110,7 +114,15 @@ final class Download {
             }
         }));
         try (var client = builder.build()) {
-            download(client, from, to);
+            try {
+                download(client, from, to);
+            } catch (IOException first) {
+                var fallback = fallbackOf(from);
+                if (fallback == null) throw first;
+                Files.deleteIfExists(to);
+                IO.println("Maven Central returned an error (" + first.getMessage() + "). Falling back to mirror.");
+                download(client, fallback, to);
+            }
             return to;
         } catch (IOException e) {
             var through = proxy.map(uri -> " through the proxy " + uri.getHost() + ":" + Proxies.port(uri) + " of "
@@ -121,6 +133,12 @@ final class Download {
         }
     }
 
+    private static URI fallbackOf(URI from) {
+        var text = from.toString();
+        if (text.startsWith(CENTRAL + "/")) return URI.create(CENTRAL_FALLBACK + text.substring(CENTRAL.length()));
+        return null;
+    }
+
     /**
      * A connection that slows down to nothing is given up and the file goes on where it stopped, so a bad network costs
      * time and not the download. Each try may take twice as long, for servers that cannot go on in the middle.
@@ -129,15 +147,20 @@ final class Download {
         var time = Duration.ofSeconds(30);
         for (int idle = 0; ; time = time.multipliedBy(2)) {
             long had = Files.exists(to) ? Files.size(to) : 0;
-            var request = HttpRequest.newBuilder(from).timeout(time);
+            var request = HttpRequest.newBuilder(from).timeout(time).header("User-Agent", USER_AGENT);
             if (had > 0) request.header("Range", "bytes=" + had + "-");
             try {
                 int status = client.send(request.build(), answer -> switch (answer.statusCode()) {
                     case 200 -> BodySubscribers.ofFile(to, CREATE, WRITE, TRUNCATE_EXISTING);
                     case 206 -> BodySubscribers.ofFile(to, WRITE, APPEND);
-                    default -> BodySubscribers.replacing(to);
+                    default -> BodySubscribers.mapping(BodySubscribers.discarding(), ignored -> to);
                 }).statusCode();
                 if (status == 200 || status == 206 || status == 416 && had > 0) return; // 416: it was whole already
+                if ((status == 429 || status == 502 || status == 503 || status == 504) && idle < 2) {
+                    idle++;
+                    Thread.sleep(1000L * idle);
+                    continue;
+                }
                 throw new Refused("the answer was " + status);
             } catch (Refused e) {
                 throw e;
