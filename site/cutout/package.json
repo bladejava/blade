@@ -1,1 +1,1 @@
-{"private":true,"type":"module","dependencies":{"preact":"10.27.2","preact-render-to-string":"6.6.1"}}
+{"private":true,"type":"module","dependencies":{"preact":"^10.29.8","preact-render-to-string":"6.6.1"}}

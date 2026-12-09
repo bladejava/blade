@@ -280,6 +280,10 @@ if (M/'src'/'favicon.ico').exists():
     shutil.copy2(M/'src'/'favicon.ico', OUT/'favicon.ico')
 if (M/'src'/'og-image.png').exists():
     shutil.copy2(M/'src'/'og-image.png', OUT/'og-image.png')
+if (BLADE/'.github'/'assets').is_dir():
+    (OUT/'assets').mkdir(exist_ok=True)
+    for f in (BLADE/'.github'/'assets').glob('readme-header-*.png'):
+        shutil.copy2(f, OUT/'assets'/f.name)
 
 # docs: EN from blade-cli/src/main/resources/dev/bladejava/cli/docs/*.md, ZH from site/docs/pages/zh/*.md
 url = lambda s, i: f'{SITE}{"/zh" * i}/docs/{s}.md'
