@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions & Ideas (Discussions)
+    url: https://github.com/bladejava/blade/discussions
+    about: Ask questions, share what you built with Blade, or discuss ideas before opening an issue.
+  - name: Documentation
+    url: https://bladejava.dev/docs
+    about: Read the Blade 3.0 documentation (or point your coding agent to https://bladejava.dev/llms.txt).
+  - name: Security Vulnerability
+    url: https://github.com/bladejava/blade/security/policy
+    about: Please report security vulnerabilities privately rather than opening a public issue.

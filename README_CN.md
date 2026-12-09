@@ -1,9 +1,9 @@
 <p align="center">
   <a href="https://bladejava.dev/zh">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-header-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-header-light.png">
-      <img alt="Blade for Java — 说出你要做什么，一小时后它已经上线。" src=".github/assets/readme-header-light.png" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://bladejava.dev/assets/readme-header-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset="https://bladejava.dev/assets/readme-header-light.png">
+      <img alt="Blade for Java — 说出你要做什么，一小时后它已经上线。" src="https://bladejava.dev/assets/readme-header-light.png" width="100%">
     </picture>
   </a>
 </p>
