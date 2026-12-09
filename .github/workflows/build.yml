@@ -57,6 +57,14 @@ jobs:
           distribution: temurin
           java-version: 27
           cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: template/web/package-lock.json
+      - name: Install TypeScript compiler for ClientCodeTest
+        working-directory: template/web
+        run: npm ci
       - name: Build and verify Blade engine and 5 examples
         env:
           DATABASE_URL: postgres://postgres:blade@127.0.0.1:5432/postgres
@@ -99,5 +107,11 @@ jobs:
   java-27:
     runs-on: ubuntu-24.04
     needs: [web-and-drift, engine, cli]
+    if: always()
     steps:
-      - run: echo "All Blade 3.0 checks passed"
+      - name: Verify all parallel jobs succeeded
+        run: |
+          test "${{ needs.web-and-drift.result }}" = "success"
+          test "${{ needs.engine.result }}" = "success"
+          test "${{ needs.cli.result }}" = "success"
+          echo "All Blade 3.0 checks passed"
