@@ -205,8 +205,8 @@ class AccountAttackTest {
     void passwordVerificationDoesNotHoldDatabaseConnections() throws Exception {
         try (var blade = database.run(new App())) {
             signUp(blade, "Ann");
-            // Fire 24 concurrent password logins (> HikariCP pool size 16) with distinct accounts so PBKDF2 runs concurrently.
-            int callers = 24;
+            // Fire 40 concurrent password logins (2.5x HikariCP pool size 16) so >= 16 remain in PBKDF2 even on 2-vCPU CI.
+            int callers = 40;
             var started = new java.util.concurrent.CountDownLatch(callers);
             var done = new java.util.concurrent.CountDownLatch(callers);
             for (int i = 0; i < callers; i++) {
