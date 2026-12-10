@@ -77,7 +77,33 @@ cd studio
 ./blade run
 ```
 
-`./blade` 是项目里自带的小脚本。缺环境时它会自动拉取该项目对应的 Blade 版本和内置 Java 27 运行时。Windows 上运行 `.\blade`。
+`./blade` 是项目里自带的小脚本。缺环境时它会自动拉取该项目对应的 Blade 版本和内置 Java 27 运行时。Windows PowerShell 上运行 `.\blade.cmd`（`cmd.exe` 下可简写 `blade`）。
+
+## 国内网络与镜像加速
+
+首次安装会从 GitHub Releases 拉取约 200 MB 的 Java 27 运行时（仅此一次，支持断点续传），`./blade check` 会从 Maven Central 拉取 Maven、嵌入式 Postgres 与 Java 依赖。国内网络可按需配置以下环境变量，**所有下载均强制校验 SHA-256**：
+
+```sh
+# 加速 Maven、嵌入式 Postgres 与全部 Java 依赖（阿里云 / 腾讯云 / 华为云均已同步）
+export BLADE_MIRROR=https://maven.aliyun.com/repository/public
+
+# 加速前端 npm 依赖安装
+export npm_config_registry=https://registry.npmmirror.com
+
+# 如 GitHub Releases 较慢，可走代理拉取首次 Java 27 与 blade-cli.jar
+export HTTPS_PROXY=http://localhost:7890
+```
+
+Windows（PowerShell）：
+
+```powershell
+$env:BLADE_MIRROR = "https://maven.aliyun.com/repository/public"
+$env:npm_config_registry = "https://registry.npmmirror.com"
+# 如需代理（仅首次拉取 Java 27 时）：
+# $env:HTTPS_PROXY = "http://localhost:7890"
+```
+
+企业内网或完全离线环境，可以把 `blade-cli.jar`、对应平台的 `OpenJDK27U-jdk_*` 与 `node-v*` 放进同一个静态目录或内网地址，并设 `BLADE_DOWNLOAD` 指向它。
 
 ## 限制
 

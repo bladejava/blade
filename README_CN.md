@@ -152,6 +152,22 @@ cd studio
 ```
 
 <details>
+<summary>国内网络镜像加速 / 离线目录（首次拉取更流畅）</summary>
+
+首次安装会拉取一次 Java 27（约 200 MB，支持断点续传），`./blade check` 会拉取 Maven、嵌入式 Postgres 与前后端依赖。所有下载均强制校验 SHA-256：
+
+```sh
+export BLADE_MIRROR=https://maven.aliyun.com/repository/public
+export npm_config_registry=https://registry.npmmirror.com
+# 如 GitHub Releases 较慢，可额外设置代理：
+# export HTTPS_PROXY=http://localhost:7890
+```
+
+详见[国内网络与镜像加速](https://bladejava.dev/zh/docs/install#国内网络与镜像加速)。
+
+</details>
+
+<details>
 <summary>从源码构建 Blade 本体（贡献者）</summary>
 
 需要 **JDK 27**、**Node 24+**、**Postgres 16+**：

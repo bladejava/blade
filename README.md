@@ -152,6 +152,22 @@ Useful commands inside any Blade project:
 ```
 
 <details>
+<summary>Regional mirrors, proxies, or air-gapped networks</summary>
+
+Every downloaded binary is SHA-256 verified. To speed up Maven, embedded Postgres, and npm downloads via regional mirrors (or route GitHub Releases through a proxy):
+
+```sh
+export BLADE_MIRROR=https://maven.aliyun.com/repository/public
+export npm_config_registry=https://registry.npmmirror.com
+# Optional proxy for the one-time ~200 MB Java 27 download:
+# export HTTPS_PROXY=http://localhost:7890
+```
+
+See [Mirrors and proxies](https://bladejava.dev/docs/install#mirrors-and-proxies) for `BLADE_DOWNLOAD` and offline folders.
+
+</details>
+
+<details>
 <summary>Building Blade itself from source (contributors)</summary>
 
 Requires **JDK 27**, **Node 24+**, and **Postgres 16+**:

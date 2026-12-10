@@ -1,0 +1,140 @@
+name: Windows E2E
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/src/install.ps1'
+      - 'site/release.json'
+      - 'blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd'
+      - 'blade-cli/src/main/java/dev/bladejava/cli/**'
+      - '.github/workflows/windows-smoke.yml'
+  pull_request:
+    paths:
+      - 'site/src/install.ps1'
+      - 'site/release.json'
+      - 'blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd'
+      - 'blade-cli/src/main/java/dev/bladejava/cli/**'
+      - '.github/workflows/windows-smoke.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      installer_url:
+        description: 'Installer URL to test (leave empty to test live https://bladejava.dev/install.ps1)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer-e2e:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render install.ps1 from this commit
+        shell: pwsh
+        run: |
+          python -c @"
+          import json, pathlib
+          rel = json.loads(pathlib.Path('site/release.json').read_text(encoding='utf-8'))
+          ver, sha = rel['version'], rel['sha256']
+          cmd = pathlib.Path('blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd').read_text(encoding='utf-8')
+          cmd = cmd.replace('@BLADE_VERSION@', ver).replace('@BLADE_SHA256@', sha)
+          ps1 = pathlib.Path('site/src/install.ps1').read_text(encoding='utf-8')
+          ps1 = ps1.replace('@BLADE_VERSION@', ver).replace('@BLADE_CMD_SCRIPT@', cmd.rstrip('\r\n'))
+          out = pathlib.Path('rendered-install.ps1')
+          out.write_bytes(ps1.encode('utf-8'))
+          print(f'Rendered {out} ({len(ps1)} bytes) for Blade {ver}')
+          "@
+
+      - name: Install Blade via Windows PowerShell 5.1 (irm | iex)
+        shell: powershell
+        env:
+          INPUT_URL: ${{ inputs.installer_url }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          Remove-Item "$env:USERPROFILE\.blade" -Recurse -Force -ErrorAction SilentlyContinue
+
+          if ($env:INPUT_URL) {
+            $url = $env:INPUT_URL
+          } elseif ($env:EVENT_NAME -eq 'workflow_dispatch' -or $env:EVENT_NAME -eq 'release') {
+            $url = 'https://bladejava.dev/install.ps1'
+          } else {
+            # Serve this commit's rendered install.ps1 on loopback to test exact PR/push changes before site deploy
+            $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path 'rendered-install.ps1'))
+            $job = Start-Job -ScriptBlock {
+              param($body)
+              $l = New-Object System.Net.HttpListener
+              $l.Prefixes.Add('http://127.0.0.1:18766/')
+              $l.Start()
+              $ctx = $l.GetContext()
+              $ctx.Response.ContentType = 'text/plain; charset=utf-8'
+              $ctx.Response.ContentLength64 = $body.Length
+              $ctx.Response.OutputStream.Write($body, 0, $body.Length)
+              $ctx.Response.Close()
+              $l.Stop()
+            } -ArgumentList (,$bytes)
+            Start-Sleep -Milliseconds 500
+            $url = 'http://127.0.0.1:18766/install.ps1'
+          }
+
+          Write-Host "Running: irm $url | iex"
+          irm $url | iex
+
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $binDir = Join-Path $env:USERPROFILE '.blade\bin'
+          if (($userPath -split ';') -notcontains $binDir) {
+            throw "Expected $binDir in User PATH, got: $userPath"
+          }
+          if (-not (Test-Path (Join-Path $binDir 'blade.cmd'))) {
+            throw "Missing blade.cmd in $binDir"
+          }
+          if (-not (Test-Path "$env:USERPROFILE\.blade\java\27.0.1.1+4\bin\java.exe")) {
+            throw "Expected bundled Java 27 in $env:USERPROFILE\.blade\java\27.0.1.1+4"
+          }
+          Write-Host "PowerShell 5.1 install + bundled Java 27 verified."
+
+      - name: Verify cmd.exe and PowerShell project workflow (new, docs, check, build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          $binDir = Join-Path $env:USERPROFILE '.blade\bin'
+          $env:Path = "$binDir;$env:Path"
+
+          Write-Host "=== 1. cmd.exe blade --version ==="
+          cmd /c "blade --version"
+          if ($LASTEXITCODE -ne 0) { throw "cmd blade --version failed ($LASTEXITCODE)" }
+
+          $work = Join-Path $env:RUNNER_TEMP 'blade-win-e2e'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Set-Location $work
+
+          Write-Host "=== 2. blade new demo ==="
+          blade new demo
+          if ($LASTEXITCODE -ne 0) { throw "blade new demo failed ($LASTEXITCODE)" }
+          Set-Location (Join-Path $work 'demo')
+
+          Write-Host "=== 3. .\blade.cmd docs ==="
+          .\blade.cmd docs | Select-Object -First 15
+          if ($LASTEXITCODE -ne 0) { throw "blade.cmd docs failed ($LASTEXITCODE)" }
+
+          Write-Host "=== 4. .\blade.cmd check (real Windows Maven + Postgres + Node + Biome) ==="
+          .\blade.cmd check
+          if ($LASTEXITCODE -ne 0) { throw "blade.cmd check failed ($LASTEXITCODE)" }
+
+          Write-Host "=== 5. .\blade.cmd build (real Windows jlink runtime) ==="
+          .\blade.cmd build
+          if ($LASTEXITCODE -ne 0) { throw "blade.cmd build failed ($LASTEXITCODE)" }
+          if (-not (Test-Path 'target\blade-build')) {
+            throw "Expected target\blade-build after build"
+          }
+          Write-Host "All Windows E2E checks passed."

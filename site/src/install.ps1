@@ -25,4 +25,7 @@ if (($env:Path -split ';') -notcontains $binDir) {
 }
 
 & $target --version
-Write-Host "Installed blade @BLADE_VERSION@ to $target. Next: blade new studio; cd studio; .\blade run"
+if ($LASTEXITCODE -ne 0) {
+    throw "blade --version failed with exit code $LASTEXITCODE"
+}
+Write-Host "Installed blade @BLADE_VERSION@ to $target. Next: blade new studio; cd studio; .\blade.cmd run"

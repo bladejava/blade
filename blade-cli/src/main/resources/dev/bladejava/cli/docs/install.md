@@ -77,7 +77,24 @@ cd studio
 ./blade run
 ```
 
-`./blade` is a small script in the project. It gets the Blade version of this project, with its bundled Java 27 runtime, if it is not there. On Windows it is `.\blade`.
+`./blade` is a small script in the project. It gets the Blade version of this project, with its bundled Java 27 runtime, if it is not there. On Windows PowerShell run `.\blade.cmd` (or `blade` in Command Prompt).
+
+## Mirrors and proxies
+
+The first run downloads Java 27 (~200 MB) and `blade-cli.jar` from GitHub Releases once (resumable if interrupted), and `./blade check` fetches Maven, embedded Postgres, and Java dependencies from Maven Central. Behind a slow network, corporate proxy, or regional mirror, set any of these — **every download is still verified against SHA-256**:
+
+```sh
+# Use a regional Maven Central mirror (e.g. Aliyun in China) for Maven, Postgres, and Java jars
+export BLADE_MIRROR=https://maven.aliyun.com/repository/public
+
+# Use a regional npm registry for frontend packages
+export npm_config_registry=https://registry.npmmirror.com
+
+# Route GitHub Releases and Maven downloads through a proxy
+export HTTPS_PROXY=http://localhost:7890
+```
+
+For air-gapped or internal networks, place `blade-cli.jar`, the platform `OpenJDK27U-jdk_*` archive, and the `node-v*` archive in one HTTP directory or local folder and point `BLADE_DOWNLOAD` to it.
 
 ## Limits
 
