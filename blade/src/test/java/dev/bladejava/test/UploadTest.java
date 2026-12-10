@@ -189,7 +189,8 @@ class UploadTest {
             assertEquals("sandbox", dl.header("content-security-policy"));
 
             // Tampered signature -> 403
-            var tampered = anonGet(blade.port(), url.substring(0, url.length() - 2) + "00");
+            var suffix = url.endsWith("00") ? "ff" : "00";
+            var tampered = anonGet(blade.port(), url.substring(0, url.length() - 2) + suffix);
             assertEquals(403, tampered.status, tampered.body());
 
             // Custom path returns raw Upload directly with same security headers

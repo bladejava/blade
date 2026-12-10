@@ -374,7 +374,7 @@ class CommandTest {
 
         for (var text : List.of(shText, cmdText)) {
             assertFalse(text.contains("@BLADE_VERSION@") || text.contains("@BLADE_SHA256@"), text);
-            assertTrue(text.contains("3.0.0-alpha.1"), text);
+            assertTrue(text.contains("3.0.0-alpha.2"), text);
             assertTrue(text.contains(jarSha), text);
             assertTrue(text.contains("27.0.1.1+4"), text);
             assertTrue(text.contains("adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1"), text);
@@ -409,7 +409,7 @@ class CommandTest {
             run.environment().put("BLADE_DOWNLOAD", badDownload.toString());
             assertEquals(1, run.start().waitFor());
             assertTrue(read(log).contains("does not match its SHA-256"), read(log));
-            assertFalse(Files.exists(fakeHome.resolve(".blade/blade/3.0.0-alpha.1/blade-cli.jar")));
+            assertFalse(Files.exists(fakeHome.resolve(".blade/blade/3.0.0-alpha.2/blade-cli.jar")));
         }
     }
 

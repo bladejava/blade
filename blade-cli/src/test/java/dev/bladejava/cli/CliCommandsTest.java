@@ -44,7 +44,7 @@ class CliCommandsTest {
         for (var flag : List.of("--version", "-v")) {
             var res = run(dir, flag);
             assertEquals(0, res.code, flag + ": " + res.output);
-            assertTrue(res.output.contains("3.0.0-alpha.1"), flag + ": " + res.output);
+            assertTrue(res.output.contains("3.0.0-alpha.2"), flag + ": " + res.output);
         }
         for (var flag : List.of("--help", "-h")) {
             var res = run(dir, flag);

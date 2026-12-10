@@ -37,7 +37,7 @@ import java.util.stream.Stream;
  * versions before it say hello first with initialize, send fewer headers, and get the same answers.
  */
 public final class Mcp {
-    private static final String VERSION = "3.0.0-alpha.1";
+    private static final String VERSION = "3.0.0-alpha.2";
     private static final String CURRENT = "2026-07-28";
     private static final List<String> OLDER = List.of("2025-11-25", "2025-06-18", "2025-03-26");
     private static final List<String> SUPPORTED = Stream.concat(Stream.of(CURRENT), OLDER.stream()).toList();
