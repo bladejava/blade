@@ -125,6 +125,22 @@ class ArchitectureTest {
         assertEquals(List.of(), violations, "HTML templates must live in resources, not in Java source files");
     }
 
+    @Test
+    void noCodeSourceUrlGetPathCalls() throws Exception {
+        // URL.getPath() returns "/C:/..." on Windows, which throws InvalidPathException in Path.of(...).
+        var root = locateMainSources();
+        var violations = new ArrayList<String>();
+        try (var stream = Files.walk(root)) {
+            for (var file : stream.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                var source = Files.readString(file, StandardCharsets.UTF_8);
+                if (source.contains(".getLocation().getPath()") || source.contains(".getLocation().getFile()")) {
+                    violations.add(root.relativize(file).toString().replace('\\', '/'));
+                }
+            }
+        }
+        assertEquals(List.of(), violations, "Use Path.of(url.toURI()) instead of URL.getPath() for Windows compatibility");
+    }
+
     private static Path locateMainSources() {
         for (var candidate : List.of(Path.of("src/main/java/dev/bladejava"), Path.of("blade/src/main/java/dev/bladejava"))) {
             if (Files.isDirectory(candidate)) return candidate;

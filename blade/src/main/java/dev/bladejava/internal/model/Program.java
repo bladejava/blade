@@ -133,9 +133,9 @@ public record Program(List<Object> objects, Set<Class<?>> settingTypes, Map<Clas
 
     /** Compiled classes are in directories while developing. Online they are in the first jar, and libraries in the others. */
     private static Set<Path> classPath() {
-        var blade = Code.class.getProtectionDomain().getCodeSource().getLocation().getPath();
+        var blade = Code.locationPath(Code.class.getProtectionDomain().getCodeSource().getLocation());
         var all = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator)).filter(path -> !path.isEmpty())
-                .map(path -> Path.of(path).toAbsolutePath().normalize()).filter(Files::exists).filter(path -> !path.equals(Path.of(blade))).toList();
+                .map(path -> Path.of(path).toAbsolutePath().normalize()).filter(Files::exists).filter(path -> !path.equals(blade)).toList();
         var directories = all.stream().filter(Files::isDirectory).toList();
         if (directories.isEmpty()) return Set.copyOf(all.subList(0, Math.min(1, all.size())));
         return Set.copyOf(directories);

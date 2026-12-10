@@ -8,6 +8,7 @@ on:
       - 'site/release.json'
       - 'blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd'
       - 'blade-cli/src/main/java/dev/bladejava/cli/**'
+      - 'blade/src/main/java/dev/bladejava/internal/model/**'
       - '.github/workflows/windows-smoke.yml'
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - 'site/release.json'
       - 'blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd'
       - 'blade-cli/src/main/java/dev/bladejava/cli/**'
+      - 'blade/src/main/java/dev/bladejava/internal/model/**'
       - '.github/workflows/windows-smoke.yml'
   release:
     types: [published]
@@ -101,6 +103,15 @@ jobs:
             throw "Expected bundled Java 27 in $env:USERPROFILE\.blade\java\27.0.1.1+4"
           }
           Write-Host "PowerShell 5.1 install + bundled Java 27 verified."
+
+      - name: Install current commit Blade artifact into local Maven repo (non-release runs)
+        if: github.event_name != 'release'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:JAVA_HOME = "$env:USERPROFILE\.blade\java\27.0.1.1+4"
+          .\mvnw.cmd -B -ntp -pl blade -am -DskipTests install
+          if ($LASTEXITCODE -ne 0) { throw "mvnw install failed ($LASTEXITCODE)" }
 
       - name: Verify cmd.exe and PowerShell project workflow (new, docs, check, build)
         shell: pwsh

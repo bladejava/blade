@@ -10,7 +10,8 @@ import java.lang.classfile.MethodModel;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
-import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -52,7 +53,16 @@ public final class Code {
         var source = type.getProtectionDomain().getCodeSource();
         if (source == null || source.getLocation() == null) return Optional.empty();
         if (source.getLocation().equals(Code.class.getProtectionDomain().getCodeSource().getLocation())) return Optional.empty();
-        return Optional.of(Path.of(URI.create(source.getLocation().toString())).toAbsolutePath().normalize());
+        return Optional.of(locationPath(source.getLocation()));
+    }
+
+    /** Converts a code-source URL to a normalized local Path safely on all platforms (including Windows drive letters). */
+    static Path locationPath(URL location) {
+        try {
+            return Path.of(location.toURI()).toAbsolutePath().normalize();
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("Invalid code source URI: " + location, e);
+        }
     }
 
     /** The program's own code, not a library. */
