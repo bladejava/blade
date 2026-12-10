@@ -1,6 +1,7 @@
 {
-  "released": false,
-  "version": "3.0",
+  "released": true,
+  "version": "3.0.0-alpha.1",
+  "sha256": "b2db20714b7b31bc8b2ea06c1fa4f679d0fd6761aa5cfc918d6ffb19016a71a2",
   "hour_measured": false,
   "oauth": true
 }

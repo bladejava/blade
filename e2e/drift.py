@@ -163,6 +163,18 @@ if site is not None:
                 line = text.count("\n", 0, hit.start()) + 1
                 wrong("start.md is merged into /llms.txt", f"{file.relative_to(ROOT if in_repo else site)}:{line}")
 
+    # 6. site/release.json version must match pom.xml when released=true, and installers must exist
+    rel_path = site / "release.json"
+    if rel_path.is_file():
+        rel = json.loads(rel_path.read_text())
+        pom_ver = re.search(r"<version>(.*)</version>", (ROOT / "pom.xml").read_text())
+        if rel.get("released"):
+            if pom_ver and rel.get("version") != pom_ver.group(1):
+                wrong(f"site/release.json version is {rel.get('version')!r}, pom.xml is {pom_ver.group(1)!r}", "site/release.json")
+            for inst in ("install.sh", "install.ps1"):
+                if not (site / "src" / inst).is_file():
+                    wrong(f"released=true requires site/src/{inst}", f"site/src/{inst}")
+
 if "--live" in sys.argv:
     want = FACTS["github"]
     if repo := github("repos/" + FACTS["repo"]):

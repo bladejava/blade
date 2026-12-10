@@ -45,9 +45,14 @@ jobs:
         env:
           SITE: https://bladejava.dev
         run: |
+          ver=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -n 1)
+          sha=$(curl -fsSL "https://github.com/bladejava/blade/releases/download/v${ver}/blade-cli.jar.sha256" 2>/dev/null | awk '{print $1}' || true)
+          if [ -n "$sha" ]; then export BLADE_CLI_SHA256="$sha"; fi
           python3 site/make.py docs draft
           test -f site/dist/robots.txt
           test -f site/dist/sitemap.xml
+          test -f site/dist/install.sh
+          test -f site/dist/install.ps1
           ! grep -rl 'noindex' site/dist/
       - name: Deploy to Cloudflare Workers (bladejava.dev)
         working-directory: site

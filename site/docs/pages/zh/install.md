@@ -4,7 +4,19 @@
 
 ## 安装 Blade 与 Java 27
 
-安装脚本提供 `install.sh`（macOS / Linux）和 `install.ps1`（Windows），会把 Blade 自带的 Java 27 运行时（零废弃 API、零预览 API）装进 `~/.blade`，不碰系统里的其他东西。你不用自己装 Java、Node 或 Postgres，机器上原有的旧 Java 或错配的 `JAVA_HOME` 也不受影响。现在也可以直接从源码构建使用。
+macOS 与 Linux：
+
+```sh
+curl -fsSL https://bladejava.dev/install.sh | sh
+```
+
+Windows（PowerShell）：
+
+```powershell
+irm https://bladejava.dev/install.ps1 | iex
+```
+
+它会把 Blade 自带的 Java 27 运行时（零废弃 API、零预览 API）装进 `~/.blade`，不碰系统里的其他东西。你不用自己装 Java、Node 或 Postgres，机器上原有的旧 Java 或错配的 `JAVA_HOME` 也不受影响。
 
 ## 新建并运行第一个应用
 

@@ -432,9 +432,14 @@ if 'docs' in sys.argv:
 if PUBLIC:
     if 'docs' in sys.argv:
         shutil.copy2(OUT/'docs/404.html', OUT/'404.html')
+    blade_ver = R['version']
+    blade_sha = os.environ.get('BLADE_CLI_SHA256', '').strip() or R.get('sha256', '')
+    blade_sh = (BLADE/'blade-cli/src/main/resources/dev/bladejava/cli/blade').read_text().replace('@BLADE_VERSION@', blade_ver).replace('@BLADE_SHA256@', blade_sha).rstrip('\n')
+    blade_cmd = (BLADE/'blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd').read_text().replace('@BLADE_VERSION@', blade_ver).replace('@BLADE_SHA256@', blade_sha).rstrip('\r\n')
     for f in ('install.sh', 'install.ps1'):
         if (M/'src'/f).exists():
-            shutil.copy2(M/'src'/f, OUT/f)
+            rendered = (M/'src'/f).read_text().replace('@BLADE_VERSION@', blade_ver).replace('@BLADE_SHA256@', blade_sha).replace('@BLADE_SCRIPT@', blade_sh).replace('@BLADE_CMD_SCRIPT@', blade_cmd)
+            (OUT/f).write_text(rendered)
     (OUT/'_headers').write_text(
         '/a/*\n  Cache-Control: public, max-age=31536000, immutable\n'
         '/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n'

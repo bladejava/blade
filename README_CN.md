@@ -15,6 +15,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bladejava/blade/releases"><img src="https://img.shields.io/github/v/release/bladejava/blade?include_prereleases&style=flat-square&label=Release&color=3c6b12" alt="最新版本"></a>
+  <a href="https://central.sonatype.com/artifact/dev.bladejava/blade"><img src="https://img.shields.io/maven-central/v/dev.bladejava/blade?style=flat-square&label=Maven%20Central&color=336791" alt="Maven Central"></a>
   <a href="https://github.com/bladejava/blade/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/bladejava/blade/build.yml?branch=main&style=flat-square&label=CI" alt="CI 状态"></a>
   <a href="https://bladejava.dev/zh"><img src="https://img.shields.io/badge/Java-27-3c6b12?style=flat-square" alt="Java 27"></a>
   <a href="https://bladejava.dev/zh/docs/database"><img src="https://img.shields.io/badge/Postgres-16%2B%20%7C%2018-336791?style=flat-square" alt="Postgres 16+"></a>
@@ -118,18 +120,22 @@ export function Notes() {
 
 ## 快速开始
 
-从源码构建环境要求：**JDK 27**、**Node 24+**、**Postgres 16+**。
+一键安装 Blade（无需预装 JDK、Node 或 Postgres，Blade 会自动把专属 Java 27、Node 与嵌入式 Postgres 装进 `~/.blade`）：
 
 ```sh
-git clone https://github.com/bladejava/blade.git
-cd blade
-DATABASE_URL=postgres://postgres:blade@127.0.0.1:5432/postgres ./mvnw install
+# macOS / Linux
+curl -fsSL https://bladejava.dev/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://bladejava.dev/install.ps1 | iex
 ```
 
 新建、校验并在默认端口 `9000`（可用 `PORT` 覆盖）运行项目：
 
 ```sh
-java -jar blade-cli/target/blade-cli.jar new studio
+blade new studio
 cd studio
 ./blade check
 ./blade run
@@ -144,6 +150,20 @@ cd studio
 ./blade replay 42             # 按线上任务 ID 生成 JUnit 5 复现测试
 ./blade build                 # 打包后端、前端与精简版 jlink Java 27 运行时
 ```
+
+<details>
+<summary>从源码构建 Blade 本体（贡献者）</summary>
+
+需要 **JDK 27**、**Node 24+**、**Postgres 16+**：
+
+```sh
+git clone https://github.com/bladejava/blade.git
+cd blade
+DATABASE_URL=postgres://postgres:blade@127.0.0.1:5432/postgres ./mvnw install
+java -jar blade-cli/target/blade-cli.jar new studio
+```
+
+</details>
 
 ---
 

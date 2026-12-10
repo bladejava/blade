@@ -15,6 +15,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bladejava/blade/releases"><img src="https://img.shields.io/github/v/release/bladejava/blade?include_prereleases&style=flat-square&label=Release&color=3c6b12" alt="Latest release"></a>
+  <a href="https://central.sonatype.com/artifact/dev.bladejava/blade"><img src="https://img.shields.io/maven-central/v/dev.bladejava/blade?style=flat-square&label=Maven%20Central&color=336791" alt="Maven Central"></a>
   <a href="https://github.com/bladejava/blade/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/bladejava/blade/build.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
   <a href="https://bladejava.dev"><img src="https://img.shields.io/badge/Java-27-3c6b12?style=flat-square" alt="Java 27"></a>
   <a href="https://bladejava.dev/docs/database"><img src="https://img.shields.io/badge/Postgres-16%2B%20%7C%2018-336791?style=flat-square" alt="Postgres 16+"></a>
@@ -118,18 +120,22 @@ Coding agents write fast — and break things quietly. Blade turns the compiler,
 
 ## Quickstart
 
-Requirements for building from source: **JDK 27**, **Node 24+**, and **Postgres 16+**.
+Install Blade (no JDK, Node, or Postgres required — Blade brings its own Java 27, Node, and embedded Postgres into `~/.blade`):
 
 ```sh
-git clone https://github.com/bladejava/blade.git
-cd blade
-DATABASE_URL=postgres://postgres:blade@127.0.0.1:5432/postgres ./mvnw install
+# macOS / Linux
+curl -fsSL https://bladejava.dev/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://bladejava.dev/install.ps1 | iex
 ```
 
 Create, verify, and run a new project on port `9000` (override with `PORT`):
 
 ```sh
-java -jar blade-cli/target/blade-cli.jar new studio
+blade new studio
 cd studio
 ./blade check
 ./blade run
@@ -144,6 +150,20 @@ Useful commands inside any Blade project:
 ./blade replay 42             # Generate a JUnit 5 repro test from a recorded job
 ./blade build                 # Package app + frontend + minimal jlink Java 27 runtime
 ```
+
+<details>
+<summary>Building Blade itself from source (contributors)</summary>
+
+Requires **JDK 27**, **Node 24+**, and **Postgres 16+**:
+
+```sh
+git clone https://github.com/bladejava/blade.git
+cd blade
+DATABASE_URL=postgres://postgres:blade@127.0.0.1:5432/postgres ./mvnw install
+java -jar blade-cli/target/blade-cli.jar new studio
+```
+
+</details>
 
 ---
 

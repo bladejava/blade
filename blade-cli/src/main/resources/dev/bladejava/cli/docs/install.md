@@ -4,7 +4,19 @@ Install Blade, make a project and change something in it.
 
 ## Install Blade and Java 27
 
-Install Blade with `install.sh` on macOS and Linux, or `install.ps1` on Windows (or build from source on GitHub). It brings Blade’s own Java 27 runtime (zero deprecated or preview APIs) into `~/.blade` and changes nothing else. You do not install Java, Node or Postgres. An old Java or a wrong `JAVA_HOME` on the computer makes no difference.
+macOS and Linux:
+
+```sh
+curl -fsSL https://bladejava.dev/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://bladejava.dev/install.ps1 | iex
+```
+
+It brings Blade’s own Java 27 runtime (zero deprecated or preview APIs) into `~/.blade` and changes nothing else. You do not install Java, Node or Postgres. An old Java or a wrong `JAVA_HOME` on the computer makes no difference.
 
 ## Create and run your first app
 
