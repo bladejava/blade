@@ -22,6 +22,8 @@ On your own computer none is needed. In a container without `BLADE_URL`, Blade s
 | `BLADE_MAX_JOBS_PER_USER` | Max running jobs per non-admin user, 4 unless set (1–1000) |
 | `BLADE_MAX_JOBS_CONCURRENT` | Max concurrent `retry` and `once` calls on one server, 64 unless set (1–4096) |
 | `BLADE_JOB_RETENTION_DAYS` | Days before `DONE` jobs and their steps are deleted, 30 unless set (`0` disables deletion) |
+| `BLADE_DB_CONNECTIONS` | Database connections of one server, 16 unless set (1–1000) |
+| `BLADE_DB_STATEMENT_SECONDS` | Seconds before a database statement is ended, 30 unless set (`0` never); changes to the tables have no limit |
 | `MAIL_FROM` | Optional sender address for Resend and HTTP Mail API (defaults to `noreply@<BLADE_URL host>`) |
 | `BLADE_FORCE_DB` | Lets one SQL file through, see [change tables](tables.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where [traces](logs.md) go |

@@ -40,7 +40,11 @@ import java.util.stream.Collectors;
 
 /** Postgres: its connections, and the transactions on them. */
 public final class Database implements AutoCloseable {
-    private static final int CONNECTIONS = 16;
+    public static final int CONNECTIONS = 16;
+    public static final int MAX_CONNECTIONS = 1000;
+    public static final int STATEMENT_SECONDS = 30;
+    /** A transaction that waits this long for its program holds locks that others need, so the database ends it. */
+    private static final int IDLE_IN_TRANSACTION_SECONDS = 60;
     private static final int MAX_WAIT_SECONDS = 30;
     private static final int MAX_TRIES = 5;
     private static final List<String> READ = List.of("set transaction read only");
@@ -117,12 +121,19 @@ public final class Database implements AutoCloseable {
     private final Map<String, ReadWriteLock> turns = new ConcurrentHashMap<>();
 
     public Database(String url) {
+        this(url, CONNECTIONS, STATEMENT_SECONDS);
+    }
+
+    /** Statements of the pool end after statementSeconds, 0 for never. The server's own connections and changes to the tables have no limit. */
+    public Database(String url, int connections, int statementSeconds) {
         this.url = jdbc(url);
         POOL_LOG.setLevel(Level.WARNING);
         var config = new HikariConfig();
         config.setJdbcUrl(this.url);
         config.setPoolName("blade");
-        config.setMaximumPoolSize(CONNECTIONS);
+        config.setMaximumPoolSize(connections);
+        config.setConnectionInitSql("set statement_timeout = '" + statementSeconds + "s'; set idle_in_transaction_session_timeout = '"
+                + IDLE_IN_TRANSACTION_SECONDS + "s'");
         config.setMinimumIdle(1);
         config.setConnectionTimeout(TimeUnit.SECONDS.toMillis(MAX_WAIT_SECONDS));
         try {

@@ -162,7 +162,9 @@ public final class BladeApp {
         roles = Set.copyOf(rules.roles());
         version = rules.build();
         telemetry = Telemetry.create(config.otlpEndpoint, name, version);
-        database = new Database(config.database);
+        database = new Database(config.database,
+                Jobs.parseLimit(config.env(), "BLADE_DB_CONNECTIONS", Database.CONNECTIONS, 1, Database.MAX_CONNECTIONS),
+                Jobs.parseLimit(config.env(), "BLADE_DB_STATEMENT_SECONDS", Database.STATEMENT_SECONDS, 0, 86_400));
         var allSettingTypes = new LinkedHashSet<Class<?>>(program.settingTypes());
         allSettingTypes.addAll(rules.settingTypes());
         settings = new SettingsStore(database, crypto, config.online, allSettingTypes, program.providedSettings(), config.env, mistakes);

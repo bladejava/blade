@@ -22,6 +22,8 @@
 | `BLADE_MAX_JOBS_PER_USER` | 每个非管理员用户同时运行中的任务上限，默认 4（1–1000） |
 | `BLADE_MAX_JOBS_CONCURRENT` | 单台服务器同时执行的 `retry` 与 `once` 上限，默认 64（1–4096） |
 | `BLADE_JOB_RETENTION_DAYS` | `DONE` 状态任务及其步骤保留多少天后清理，默认 30（`0` 关闭清理） |
+| `BLADE_DB_CONNECTIONS` | 单台服务器的数据库连接数，默认 16（1–1000） |
+| `BLADE_DB_STATEMENT_SECONDS` | 单条数据库语句的超时秒数，默认 30（`0` 不限）；表结构迁移不受限 |
 | `MAIL_FROM` | 可选发件人地址，用于 Resend 与 HTTP Mail API（默认 `noreply@<BLADE_URL 主机名>`） |
 | `BLADE_FORCE_DB` | 放行一个破坏性 SQL 迁移文件，见[表结构迁移](tables.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | [链路追踪](logs.md)上报地址 |
