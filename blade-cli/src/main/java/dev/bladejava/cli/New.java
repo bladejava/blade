@@ -247,6 +247,8 @@ final class New {
                     environment:
                       DATABASE_URL: postgres://blade:${POSTGRES_PASSWORD}@db:5432/app
                       BLADE_URL: ${BLADE_URL:-http://localhost:${PORT:-9000}}
+                      # Set BLADE_PROXIES=1 when behind a reverse proxy (Caddy, nginx, Cloudflare, Fly)
+                      BLADE_PROXIES: ${BLADE_PROXIES:-0}
                       BLADE_SECRET: ${BLADE_SECRET:?Set it in .env, for example to what openssl rand -hex 32 prints, and keep it}
                     depends_on:
                       db:

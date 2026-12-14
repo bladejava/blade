@@ -82,6 +82,42 @@ class ArchitectureTest {
         assertEquals(List.of(), new ArrayList<>(violations), "Package layering / cycle violations found");
     }
 
+    private static final Pattern IMPORT_DECL = Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?(dev\\.bladejava\\.[A-Za-z0-9_.*]+)\\s*;");
+
+    @Test
+    void sourceImportsRespectLayerDag() throws Exception {
+        var root = locateMainSources();
+        var rank = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < LAYERS.size(); i++) rank.put(LAYERS.get(i), i);
+
+        var violations = new TreeSet<String>();
+        try (var stream = Files.walk(root)) {
+            for (var file : stream.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                var rel = root.relativize(file).toString().replace('\\', '/');
+                var className = "dev.bladejava." + rel.substring(0, rel.length() - 5).replace('/', '.');
+                var fromPkg = pkg(className);
+                Integer fromRank = rank.get(fromPkg);
+                if (fromRank == null) continue;
+
+                var source = Files.readString(file, StandardCharsets.UTF_8);
+                var matcher = IMPORT_DECL.matcher(source);
+                while (matcher.find()) {
+                    var target = matcher.group(1);
+                    String toPkg = target.endsWith(".*") ? target.substring(0, target.length() - 2) : pkg(target);
+                    if (toPkg.equals(fromPkg) || !rank.containsKey(toPkg)) continue;
+                    int toRank = rank.get(toPkg);
+                    if (toRank > fromRank) {
+                        violations.add(rel + " (" + fromPkg + ") imports " + target + " (" + toPkg + ")");
+                    }
+                    if (fromPkg.equals("dev.bladejava") && !toPkg.equals("dev.bladejava.internal.spi")) {
+                        violations.add("public root source imports internal: " + rel + " -> " + target);
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), new ArrayList<>(violations), "Upward or forbidden source imports found");
+    }
+
     static class TouchesInternal {
         @Read(Who.EVERYONE)
         String peek() {

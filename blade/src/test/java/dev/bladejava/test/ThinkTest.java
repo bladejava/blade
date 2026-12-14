@@ -207,7 +207,10 @@ class ThinkTest {
                     data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"answers!"}}
 
                     event: message_delta
-                    data: {"type":"message_delta","usage":{"output_tokens":7}}
+                    data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}
+
+                    event: message_stop
+                    data: {"type":"message_stop"}
 
                     """;
             ex.getResponseHeaders().set("Content-Type", "text/event-stream");
@@ -260,7 +263,7 @@ class ThinkTest {
             String sse = """
                     data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Gemini "}]}}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":3}}
 
-                    data: {"candidates":[{"content":{"role":"model","parts":[{"text":"replies!"}]}}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":6}}
+                    data: {"candidates":[{"content":{"role":"model","parts":[{"text":"replies!"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":6}}
 
                     """;
             ex.getResponseHeaders().set("Content-Type", "text/event-stream");

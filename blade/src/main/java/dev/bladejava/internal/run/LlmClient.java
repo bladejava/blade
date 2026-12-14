@@ -8,6 +8,7 @@ import dev.bladejava.internal.model.JsonCodec;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,14 +23,47 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * HTTP protocol adapters for Anthropic Messages, OpenAI/OpenRouter/DeepSeek/MODEL_URL Chat Completions,
  * and Google Gemini APIs. Streams text deltas live via {@link Job#show(String)}.
  */
 public final class LlmClient {
-    private static final Duration TIMEOUT = Duration.ofSeconds(120);
+    private static final Duration TOTAL_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration IDLE_TIMEOUT = Duration.ofSeconds(120);
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
+        var t = new Thread(r, "blade-llm-watchdog");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Retryable stream failure carrying any token counts already reported by the provider before failure. */
+    public static final class StreamException extends IOException {
+        private final String model;
+        private final int inputTokens;
+        private final int outputTokens;
+        private final long durationMs;
+
+        StreamException(String message, String model, int inputTokens, int outputTokens, long durationMs, Throwable cause) {
+            super(message, cause);
+            this.model = model;
+            this.inputTokens = inputTokens;
+            this.outputTokens = outputTokens;
+            this.durationMs = durationMs;
+        }
+
+        public String model() { return model; }
+        public int inputTokens() { return inputTokens; }
+        public int outputTokens() { return outputTokens; }
+        public long durationMs() { return durationMs; }
+    }
 
     public enum Protocol { ANTHROPIC, OPENAI, GEMINI }
 
@@ -119,6 +153,11 @@ public final class LlmClient {
     }
 
     public static Result call(Endpoint endpoint, String systemPrompt, List<Message> messages, List<ToolSpec> tools) throws Exception {
+        return call(endpoint, systemPrompt, messages, tools, TOTAL_TIMEOUT, IDLE_TIMEOUT);
+    }
+
+    public static Result call(Endpoint endpoint, String systemPrompt, List<Message> messages, List<ToolSpec> tools,
+                              Duration totalTimeout, Duration idleTimeout) throws Exception {
         long start = System.nanoTime();
         String payload = switch (endpoint.protocol) {
             case ANTHROPIC -> buildAnthropicRequest(endpoint.wireModel, systemPrompt, messages, tools);
@@ -126,7 +165,7 @@ public final class LlmClient {
             case GEMINI -> buildGeminiRequest(systemPrompt, messages, tools);
         };
         var builder = HttpRequest.newBuilder(endpoint.uri)
-                .timeout(TIMEOUT)
+                .timeout(totalTimeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
         switch (endpoint.protocol) {
@@ -139,7 +178,7 @@ public final class LlmClient {
         }
 
         var response = HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-        try (var in = response.body()) {
+        try (var in = response.body(); var watchdog = new IdleWatchdog(in, idleTimeout)) {
             if (response.statusCode() >= 400) {
                 String body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 if (body.length() > 500) body = body.substring(0, 500);
@@ -148,12 +187,60 @@ public final class LlmClient {
             var contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
             boolean sse = contentType.contains("text/event-stream");
             var parsed = switch (endpoint.protocol) {
-                case ANTHROPIC -> sse ? parseAnthropicSse(in) : parseAnthropicJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                case OPENAI -> sse ? parseOpenAiSse(in) : parseOpenAiJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                case GEMINI -> sse ? parseGeminiSse(in) : parseGeminiJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                case ANTHROPIC -> sse ? parseAnthropicSse(in, endpoint.reportedModel, start, watchdog)
+                        : parseAnthropicJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                case OPENAI -> sse ? parseOpenAiSse(in, endpoint.reportedModel, start, watchdog)
+                        : parseOpenAiJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                case GEMINI -> sse ? parseGeminiSse(in, endpoint.reportedModel, start, watchdog)
+                        : parseGeminiJson(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             };
-            long durationMs = Math.max(1L, (System.nanoTime() - start) / 1_000_000L);
+            long durationMs = elapsedMs(start);
             return new Result(parsed.text, parsed.toolCalls, endpoint.reportedModel, parsed.inputTokens, parsed.outputTokens, durationMs);
+        }
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return Math.max(1L, (System.nanoTime() - startNanos) / 1_000_000L);
+    }
+
+    private static final class IdleWatchdog implements AutoCloseable {
+        private final InputStream stream;
+        private final Duration idleTimeout;
+        private final AtomicLong lastActivity = new AtomicLong(System.nanoTime());
+        private final AtomicBoolean timedOut = new AtomicBoolean(false);
+        private final ScheduledFuture<?> task;
+
+        IdleWatchdog(InputStream stream, Duration idleTimeout) {
+            this.stream = stream;
+            this.idleTimeout = idleTimeout;
+            long periodMs = Math.max(25L, Math.min(idleTimeout.toMillis() / 2, 1000L));
+            long limitNanos = idleTimeout.toNanos();
+            this.task = WATCHDOG.scheduleAtFixedRate(() -> {
+                if (System.nanoTime() - lastActivity.get() >= limitNanos && timedOut.compareAndSet(false, true)) {
+                    try {
+                        stream.close();
+                    } catch (IOException ignored) {
+                        // closing unblocks the reader thread
+                    }
+                }
+            }, periodMs, periodMs, TimeUnit.MILLISECONDS);
+        }
+
+        void touch() {
+            lastActivity.set(System.nanoTime());
+        }
+
+        boolean timedOut() {
+            return timedOut.get();
+        }
+
+        Duration idleTimeout() {
+            return idleTimeout;
+        }
+
+        @Override
+        public void close() {
+            task.cancel(false);
         }
     }
 
@@ -236,7 +323,7 @@ public final class LlmClient {
         return new Parsed(text.toString(), calls, inTok, outTok);
     }
 
-    private static Parsed parseAnthropicSse(java.io.InputStream in) throws IOException {
+    private static Parsed parseAnthropicSse(InputStream in, String model, long startNanos, IdleWatchdog watchdog) throws IOException {
         var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         var text = new StringBuilder();
         var toolId = new TreeMap<Integer, String>();
@@ -244,39 +331,71 @@ public final class LlmClient {
         var toolJson = new TreeMap<Integer, StringBuilder>();
         int inTok = 0;
         int outTok = 0;
-        String line;
-        while ((line = reader.readLine()) != null) {
-            if (!line.startsWith("data:")) continue;
-            var data = line.substring(5).strip();
-            if (data.isEmpty() || data.equals("[DONE]")) continue;
-            var ev = JsonCodec.parseObject(data);
-            var type = String.valueOf(ev.get("type"));
-            if (type.equals("message_start") && ev.get("message") instanceof Map<?, ?> msg && msg.get("usage") instanceof Map<?, ?> usage) {
-                inTok = intVal(usage.get("input_tokens"));
-            } else if (type.equals("content_block_start") && ev.get("content_block") instanceof Map<?, ?> block) {
-                int idx = intVal(ev.get("index"));
-                if ("tool_use".equals(block.get("type"))) {
-                    toolId.put(idx, String.valueOf(block.get("id")));
-                    toolName.put(idx, String.valueOf(block.get("name")));
-                    toolJson.put(idx, new StringBuilder());
-                }
-            } else if (type.equals("content_block_delta") && ev.get("delta") instanceof Map<?, ?> delta) {
-                var dtype = String.valueOf(delta.get("type"));
-                if (dtype.equals("text_delta") && delta.get("text") instanceof String s) {
-                    text.append(s);
-                    Job.show(s);
-                } else if (dtype.equals("input_json_delta") && delta.get("partial_json") instanceof String part) {
+        boolean completed = false;
+        String stopReason = null;
+        try {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                watchdog.touch();
+                if (!line.startsWith("data:")) continue;
+                var data = line.substring(5).strip();
+                if (data.isEmpty() || data.equals("[DONE]")) continue;
+                var ev = parseSseObject(data, "Anthropic", model, inTok, outTok, startNanos);
+                var type = String.valueOf(ev.get("type"));
+                if (type.equals("error")) {
+                    throw new StreamException("Model API (ANTHROPIC) stream error: " + ev.get("error"),
+                            model, inTok, outTok, elapsedMs(startNanos), null);
+                } else if (type.equals("message_start") && ev.get("message") instanceof Map<?, ?> msg && msg.get("usage") instanceof Map<?, ?> usage) {
+                    inTok = intVal(usage.get("input_tokens"));
+                } else if (type.equals("content_block_start") && ev.get("content_block") instanceof Map<?, ?> block) {
                     int idx = intVal(ev.get("index"));
-                    toolJson.computeIfAbsent(idx, _ -> new StringBuilder()).append(part);
+                    if ("tool_use".equals(block.get("type"))) {
+                        toolId.put(idx, String.valueOf(block.get("id")));
+                        toolName.put(idx, String.valueOf(block.get("name")));
+                        toolJson.put(idx, new StringBuilder());
+                    }
+                } else if (type.equals("content_block_delta") && ev.get("delta") instanceof Map<?, ?> delta) {
+                    var dtype = String.valueOf(delta.get("type"));
+                    if (dtype.equals("text_delta") && delta.get("text") instanceof String s) {
+                        text.append(s);
+                        Job.show(s);
+                    } else if (dtype.equals("input_json_delta") && delta.get("partial_json") instanceof String part) {
+                        int idx = intVal(ev.get("index"));
+                        toolJson.computeIfAbsent(idx, _ -> new StringBuilder()).append(part);
+                    }
+                } else if (type.equals("message_delta")) {
+                    if (ev.get("usage") instanceof Map<?, ?> usage) outTok = intVal(usage.get("output_tokens"));
+                    if (ev.get("delta") instanceof Map<?, ?> delta && delta.get("stop_reason") instanceof String sr && !sr.isEmpty()) {
+                        stopReason = sr;
+                    }
+                } else if (type.equals("message_stop")) {
+                    completed = true;
                 }
-            } else if (type.equals("message_delta") && ev.get("usage") instanceof Map<?, ?> usage) {
-                outTok = intVal(usage.get("output_tokens"));
             }
+        } catch (StreamException e) {
+            throw e;
+        } catch (IOException e) {
+            String msg = watchdog.timedOut()
+                    ? "Model API (ANTHROPIC) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms"
+                    : "Model API (ANTHROPIC) stream interrupted: " + e.getMessage();
+            throw new StreamException(msg, model, inTok, outTok, elapsedMs(startNanos), e);
+        }
+        if (watchdog.timedOut()) {
+            throw new StreamException("Model API (ANTHROPIC) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
+        }
+        if (!completed) {
+            throw new StreamException("Model API (ANTHROPIC) stream ended before message_stop",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
+        }
+        if ("max_tokens".equals(stopReason) && !toolId.isEmpty()) {
+            throw new StreamException("Model API (ANTHROPIC) tool call truncated at max_tokens",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
         }
         var calls = new ArrayList<ToolCall>();
         for (var idx : toolId.keySet()) {
             var rawJson = toolJson.getOrDefault(idx, new StringBuilder()).toString().strip();
-            var args = rawJson.isEmpty() ? Map.<String, Object>of() : JsonCodec.parseObject(rawJson);
+            var args = rawJson.isEmpty() ? Map.<String, Object>of() : parseToolArgs(rawJson, "ANTHROPIC", model, inTok, outTok, startNanos);
             calls.add(new ToolCall(toolId.get(idx), toolName.get(idx), args));
         }
         return new Parsed(text.toString(), calls, inTok, outTok);
@@ -360,7 +479,7 @@ public final class LlmClient {
         return new Parsed(text.toString(), calls, inTok, outTok);
     }
 
-    private static Parsed parseOpenAiSse(java.io.InputStream in) throws IOException {
+    private static Parsed parseOpenAiSse(InputStream in, String model, long startNanos, IdleWatchdog watchdog) throws IOException {
         var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         var text = new StringBuilder();
         var toolId = new TreeMap<Integer, String>();
@@ -368,42 +487,78 @@ public final class LlmClient {
         var toolJson = new TreeMap<Integer, StringBuilder>();
         int inTok = 0;
         int outTok = 0;
-        String line;
-        while ((line = reader.readLine()) != null) {
-            if (!line.startsWith("data:")) continue;
-            var data = line.substring(5).strip();
-            if (data.isEmpty() || data.equals("[DONE]")) continue;
-            var chunk = JsonCodec.parseObject(data);
-            if (chunk.get("usage") instanceof Map<?, ?> usage) {
-                inTok = intVal(usage.get("prompt_tokens"));
-                outTok = intVal(usage.get("completion_tokens"));
-            }
-            if (chunk.get("choices") instanceof List<?> choices && !choices.isEmpty()
-                    && choices.getFirst() instanceof Map<?, ?> choice
-                    && choice.get("delta") instanceof Map<?, ?> delta) {
-                if (delta.get("content") instanceof String s && !s.isEmpty()) {
-                    text.append(s);
-                    Job.show(s);
+        boolean sawDone = false;
+        String finishReason = null;
+        try {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                watchdog.touch();
+                if (!line.startsWith("data:")) continue;
+                var data = line.substring(5).strip();
+                if (data.isEmpty()) continue;
+                if (data.equals("[DONE]")) {
+                    sawDone = true;
+                    continue;
                 }
-                if (delta.get("tool_calls") instanceof List<?> tcs) {
-                    for (var item : tcs) {
-                        if (!(item instanceof Map<?, ?> tc)) continue;
-                        int idx = intVal(tc.get("index"));
-                        if (tc.get("id") instanceof String id && !id.isEmpty()) toolId.put(idx, id);
-                        if (tc.get("function") instanceof Map<?, ?> fn) {
-                            if (fn.get("name") instanceof String name && !name.isEmpty()) toolName.put(idx, name);
-                            if (fn.get("arguments") instanceof String part) {
-                                toolJson.computeIfAbsent(idx, _ -> new StringBuilder()).append(part);
+                var chunk = parseSseObject(data, "OPENAI", model, inTok, outTok, startNanos);
+                if (chunk.get("error") != null) {
+                    throw new StreamException("Model API (OPENAI) stream error: " + chunk.get("error"),
+                            model, inTok, outTok, elapsedMs(startNanos), null);
+                }
+                if (chunk.get("usage") instanceof Map<?, ?> usage) {
+                    inTok = intVal(usage.get("prompt_tokens"));
+                    outTok = intVal(usage.get("completion_tokens"));
+                }
+                if (chunk.get("choices") instanceof List<?> choices && !choices.isEmpty()
+                        && choices.getFirst() instanceof Map<?, ?> choice) {
+                    if (choice.get("finish_reason") instanceof String fr && !fr.isEmpty()) {
+                        finishReason = fr;
+                    }
+                    if (choice.get("delta") instanceof Map<?, ?> delta) {
+                        if (delta.get("content") instanceof String s && !s.isEmpty()) {
+                            text.append(s);
+                            Job.show(s);
+                        }
+                        if (delta.get("tool_calls") instanceof List<?> tcs) {
+                            for (var item : tcs) {
+                                if (!(item instanceof Map<?, ?> tc)) continue;
+                                int idx = intVal(tc.get("index"));
+                                if (tc.get("id") instanceof String id && !id.isEmpty()) toolId.put(idx, id);
+                                if (tc.get("function") instanceof Map<?, ?> fn) {
+                                    if (fn.get("name") instanceof String name && !name.isEmpty()) toolName.put(idx, name);
+                                    if (fn.get("arguments") instanceof String part) {
+                                        toolJson.computeIfAbsent(idx, _ -> new StringBuilder()).append(part);
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        } catch (StreamException e) {
+            throw e;
+        } catch (IOException e) {
+            String msg = watchdog.timedOut()
+                    ? "Model API (OPENAI) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms"
+                    : "Model API (OPENAI) stream interrupted: " + e.getMessage();
+            throw new StreamException(msg, model, inTok, outTok, elapsedMs(startNanos), e);
+        }
+        if (watchdog.timedOut()) {
+            throw new StreamException("Model API (OPENAI) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
+        }
+        if (!sawDone && finishReason == null) {
+            throw new StreamException("Model API (OPENAI) stream ended before completion",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
+        }
+        if ("length".equals(finishReason) && !toolName.isEmpty()) {
+            throw new StreamException("Model API (OPENAI) tool call truncated at max length",
+                    model, inTok, outTok, elapsedMs(startNanos), null);
         }
         var calls = new ArrayList<ToolCall>();
         for (var idx : toolName.keySet()) {
             var rawJson = toolJson.getOrDefault(idx, new StringBuilder()).toString().strip();
-            var args = rawJson.isEmpty() ? Map.<String, Object>of() : JsonCodec.parseObject(rawJson);
+            var args = rawJson.isEmpty() ? Map.<String, Object>of() : parseToolArgs(rawJson, "OPENAI", model, inTok, outTok, startNanos);
             calls.add(new ToolCall(toolId.getOrDefault(idx, "call_" + idx), toolName.get(idx), args));
         }
         return new Parsed(text.toString(), calls, inTok, outTok);
@@ -482,42 +637,93 @@ public final class LlmClient {
         return new Parsed(text.toString(), calls, tokens[0], tokens[1]);
     }
 
-    private static Parsed parseGeminiSse(java.io.InputStream in) throws IOException {
+    private static Parsed parseGeminiSse(InputStream in, String model, long startNanos, IdleWatchdog watchdog) throws IOException {
         var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         var text = new StringBuilder();
         var calls = new ArrayList<ToolCall>();
         int[] tokens = {0, 0};
-        String line;
-        while ((line = reader.readLine()) != null) {
-            if (!line.startsWith("data:")) continue;
-            var data = line.substring(5).strip();
-            if (data.isEmpty() || data.equals("[DONE]")) continue;
-            accumulateGeminiChunk(JsonCodec.parseObject(data), text, calls, tokens);
+        String finishReason = null;
+        try {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                watchdog.touch();
+                if (!line.startsWith("data:")) continue;
+                var data = line.substring(5).strip();
+                if (data.isEmpty() || data.equals("[DONE]")) continue;
+                var chunk = parseSseObject(data, "GEMINI", model, tokens[0], tokens[1], startNanos);
+                if (chunk.get("error") != null) {
+                    throw new StreamException("Model API (GEMINI) stream error: " + chunk.get("error"),
+                            model, tokens[0], tokens[1], elapsedMs(startNanos), null);
+                }
+                String fr = accumulateGeminiChunk(chunk, text, calls, tokens);
+                if (fr != null) finishReason = fr;
+            }
+        } catch (StreamException e) {
+            throw e;
+        } catch (IOException e) {
+            String msg = watchdog.timedOut()
+                    ? "Model API (GEMINI) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms"
+                    : "Model API (GEMINI) stream interrupted: " + e.getMessage();
+            throw new StreamException(msg, model, tokens[0], tokens[1], elapsedMs(startNanos), e);
+        }
+        if (watchdog.timedOut()) {
+            throw new StreamException("Model API (GEMINI) stream stalled for " + watchdog.idleTimeout().toMillis() + "ms",
+                    model, tokens[0], tokens[1], elapsedMs(startNanos), null);
+        }
+        if (finishReason == null) {
+            throw new StreamException("Model API (GEMINI) stream ended without finishReason",
+                    model, tokens[0], tokens[1], elapsedMs(startNanos), null);
         }
         return new Parsed(text.toString(), calls, tokens[0], tokens[1]);
     }
 
-    private static void accumulateGeminiChunk(Map<?, ?> chunk, StringBuilder text, List<ToolCall> calls, int[] tokens) {
+    private static String accumulateGeminiChunk(Map<?, ?> chunk, StringBuilder text, List<ToolCall> calls, int[] tokens) {
+        String finishReason = null;
         if (chunk.get("usageMetadata") instanceof Map<?, ?> usage) {
             tokens[0] = Math.max(tokens[0], intVal(usage.get("promptTokenCount")));
             tokens[1] = Math.max(tokens[1], intVal(usage.get("candidatesTokenCount")));
         }
         if (chunk.get("candidates") instanceof List<?> candidates && !candidates.isEmpty()
-                && candidates.getFirst() instanceof Map<?, ?> cand
-                && cand.get("content") instanceof Map<?, ?> content
-                && content.get("parts") instanceof List<?> parts) {
-            for (var partObj : parts) {
-                if (!(partObj instanceof Map<?, ?> part)) continue;
-                if (part.get("text") instanceof String s && !s.isEmpty()) {
-                    text.append(s);
-                    Job.show(s);
-                }
-                if (part.get("functionCall") instanceof Map<?, ?> fc) {
-                    String name = String.valueOf(fc.get("name"));
-                    var args = toStringMap(fc.get("args"));
-                    calls.add(new ToolCall("gemini_call_" + calls.size(), name, args));
+                && candidates.getFirst() instanceof Map<?, ?> cand) {
+            if (cand.get("finishReason") instanceof String fr && !fr.isEmpty()) {
+                finishReason = fr;
+            }
+            if (cand.get("content") instanceof Map<?, ?> content
+                    && content.get("parts") instanceof List<?> parts) {
+                for (var partObj : parts) {
+                    if (!(partObj instanceof Map<?, ?> part)) continue;
+                    if (part.get("text") instanceof String s && !s.isEmpty()) {
+                        text.append(s);
+                        Job.show(s);
+                    }
+                    if (part.get("functionCall") instanceof Map<?, ?> fc) {
+                        String name = String.valueOf(fc.get("name"));
+                        var args = toStringMap(fc.get("args"));
+                        calls.add(new ToolCall("gemini_call_" + calls.size(), name, args));
+                    }
                 }
             }
+        }
+        return finishReason;
+    }
+
+    private static Map<String, Object> parseSseObject(String data, String protocol, String model,
+                                                      int inTok, int outTok, long startNanos) throws StreamException {
+        try {
+            return JsonCodec.parseObject(data);
+        } catch (RuntimeException e) {
+            throw new StreamException("Model API (" + protocol + ") sent malformed SSE JSON",
+                    model, inTok, outTok, elapsedMs(startNanos), e);
+        }
+    }
+
+    private static Map<String, Object> parseToolArgs(String rawJson, String protocol, String model,
+                                                     int inTok, int outTok, long startNanos) throws StreamException {
+        try {
+            return JsonCodec.parseObject(rawJson);
+        } catch (RuntimeException e) {
+            throw new StreamException("Model API (" + protocol + ") sent truncated or invalid tool arguments JSON",
+                    model, inTok, outTok, elapsedMs(startNanos), e);
         }
     }
 

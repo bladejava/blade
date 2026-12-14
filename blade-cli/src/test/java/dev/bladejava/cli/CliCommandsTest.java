@@ -151,7 +151,8 @@ class CliCommandsTest {
         var dockerfile = Files.readString(shop.resolve("Dockerfile"));
         assertTrue(dockerfile.contains("./blade build") && dockerfile.contains("debian:stable-slim")
                 && dockerfile.contains("HEALTHCHECK"), dockerfile);
-        assertTrue(Files.isRegularFile(shop.resolve("compose.yaml")));
+        var compose = Files.readString(shop.resolve("compose.yaml"));
+        assertTrue(compose.contains("BLADE_PROXIES: ${BLADE_PROXIES:-0}"), compose);
         var agents = Files.readString(shop.resolve("AGENTS.md"));
         assertTrue(agents.contains("own instructions come before this file") && agents.contains("./blade check")
                 && agents.contains("./blade docs"), agents);
