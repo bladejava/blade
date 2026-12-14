@@ -39,13 +39,46 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check whether release asset is published
+        id: release_check
+        shell: pwsh
+        run: |
+          $rel = Get-Content site/release.json -Raw | ConvertFrom-Json
+          $ver = $rel.version
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          $url = "https://github.com/bladejava/blade/releases/download/v$ver/blade-cli.jar"
+          $code = curl.exe -sSLI -o NUL -w "%{http_code}" $url
+          $published = ($code -eq "200")
+          "published=$($published.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "Release asset $url -> HTTP $code (published=$published)"
+
+      - name: Set up Java 27 to stage unreleased blade-cli.jar
+        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch' && steps.release_check.outputs.published != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 27
+
+      - name: Build unreleased blade-cli.jar from this commit
+        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch' && steps.release_check.outputs.published != 'true'
+        shell: pwsh
+        env:
+          MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\mvnw.cmd -B -ntp -s .github/ci-settings.xml -pl blade,blade-cli -am -DskipTests package
+          if ($LASTEXITCODE -ne 0) { throw "mvnw package failed ($LASTEXITCODE)" }
+
       - name: Render install.ps1 from this commit
         shell: pwsh
         run: |
           python -c @"
-          import json, pathlib
+          import hashlib, json, pathlib
           rel = json.loads(pathlib.Path('site/release.json').read_text(encoding='utf-8'))
           ver, sha = rel['version'], rel['sha256']
+          staged = pathlib.Path('blade-cli/target/blade-cli.jar')
+          if staged.is_file():
+              sha = hashlib.sha256(staged.read_bytes()).hexdigest()
           cmd = pathlib.Path('blade-cli/src/main/resources/dev/bladejava/cli/blade.cmd').read_text(encoding='utf-8')
           cmd = cmd.replace('@BLADE_VERSION@', ver).replace('@BLADE_SHA256@', sha)
           ps1 = pathlib.Path('site/src/install.ps1').read_text(encoding='utf-8')
@@ -60,10 +93,17 @@ jobs:
         env:
           INPUT_URL: ${{ inputs.installer_url }}
           EVENT_NAME: ${{ github.event_name }}
+          BLADE_VER: ${{ steps.release_check.outputs.version }}
+          RELEASE_PUBLISHED: ${{ steps.release_check.outputs.published }}
         run: |
           $ErrorActionPreference = 'Stop'
           Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
           Remove-Item "$env:USERPROFILE\.blade" -Recurse -Force -ErrorAction SilentlyContinue
+          if ($env:RELEASE_PUBLISHED -ne 'true' -and (Test-Path 'blade-cli\target\blade-cli.jar')) {
+            $destDir = Join-Path $env:USERPROFILE ".blade\blade\$env:BLADE_VER"
+            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            Copy-Item 'blade-cli\target\blade-cli.jar' (Join-Path $destDir 'blade-cli.jar') -Force
+          }
 
           if ($env:INPUT_URL) {
             $url = $env:INPUT_URL
