@@ -54,6 +54,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -153,6 +155,7 @@ public final class Http {
     private final boolean allowsGuestUpload;
     private final String openApiJson;
     private final AtomicInteger inFlight = new AtomicInteger();
+    private final Semaphore uploads = new Semaphore(FilesStore.UPLOADS_AT_ONCE);
 
     public Http(BladeApp blade, int port) {
         this.blade = blade;
@@ -1328,9 +1331,28 @@ public final class Http {
             var rawFilename = exchange.getRequestHeaders().getFirst("X-Filename");
             var filename = rawFilename == null ? "file" : decode(rawFilename);
             var contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-            var bytes = rawBytes(exchange, FilesStore.MAX_FILE_BYTES);
-            var id = blade.files.upload(principal.get().user(), filename, contentType, bytes);
-            return Reply.json(200, JsonCodec.object("id", id.toString()));
+            var length = exchange.getRequestHeaders().getFirst("Content-Length");
+            if (length != null && length.matches("[0-9]{1,18}")) { // refused before 25 MB are read for nothing
+                long declared = Long.parseLong(length);
+                try {
+                    if (declared > FilesStore.MAX_FILE_BYTES) throw new Refused(413, "File is larger than 25 MB");
+                    blade.files.checkRoom(principal.get().user(), declared);
+                } catch (Refused | FilesStore.QuotaExceeded e) {
+                    drain(exchange.getRequestBody());
+                    throw e;
+                }
+            }
+            if (!uploads.tryAcquire(2, TimeUnit.SECONDS)) {
+                drain(exchange.getRequestBody());
+                throw new Refused(503, "Too many files are being uploaded right now. Try again in a moment.");
+            }
+            try {
+                var bytes = rawBytes(exchange, FilesStore.MAX_FILE_BYTES);
+                var id = blade.files.upload(principal.get().user(), filename, contentType, bytes);
+                return Reply.json(200, JsonCodec.object("id", id.toString()));
+            } finally {
+                uploads.release();
+            }
         });
     }
 

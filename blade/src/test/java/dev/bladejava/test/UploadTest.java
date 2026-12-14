@@ -4,6 +4,7 @@ import dev.bladejava.Db;
 import dev.bladejava.Problem;
 import dev.bladejava.Read;
 import dev.bladejava.internal.boot.Server;
+import dev.bladejava.internal.run.FilesStore;
 import dev.bladejava.Upload;
 import dev.bladejava.User;
 import dev.bladejava.Write;
@@ -418,6 +419,150 @@ class UploadTest {
             assertEquals(200, afterFree.status, afterFree.body());
         } finally {
             db.drop();
+        }
+    }
+
+    @Test
+    void anUploadThatCannotFitIsRefusedFromItsContentLengthBeforeItsBodyIsRead() throws Exception {
+        var db = Server.make(SCHEMA).withoutAutoAdmin();
+        try (var blade = db.run(new FilesApp())) {
+            blade.signIn("Admin"); // the first is an admin, who has no limit of their own
+            var ann = blade.signIn("Ann");
+            db.sql("insert into blade_file(id, owner, name, content_type, size) select gen_random_uuid(), id, 'big.bin', "
+                    + "'application/octet-stream', " + (1024L * 1024 * 1024 - 100) + " from blade_user where name = 'Ann'");
+            // The answer comes from the header, long before the 25 MB of the body are sent.
+            assertRefusedEarly(blade.port(), ann, FilesStore.MAX_FILE_BYTES + 1L); // larger than 25 MB
+            assertRefusedEarly(blade.port(), ann, FilesStore.MAX_FILE_BYTES); // more than the 100 bytes left of 1 GB
+            assertEquals(200, upload(blade.port(), ann, "fits.bin", "application/octet-stream", new byte[100]).status);
+        } finally {
+            db.drop();
+        }
+    }
+
+    @Test
+    void tooManyUploadsAtOnceAreAnswered503AndTheOthersFinish() throws Exception {
+        var db = Server.make(SCHEMA);
+        try (var blade = db.run(new FilesApp())) {
+            var ann = blade.signIn("Ann");
+            var held = new java.util.ArrayList<java.net.Socket>();
+            for (int i = 0; i < FilesStore.UPLOADS_AT_ONCE; i++) { // each waits for the rest of its body, holding its turn
+                var socket = new java.net.Socket("127.0.0.1", blade.port());
+                socket.setSoTimeout(10_000);
+                socket.getOutputStream().write(("POST /api/blade/files HTTP/1.1\r\nHost: 127.0.0.1:" + blade.port()
+                        + "\r\nAuthorization: Bearer " + ann + "\r\nContent-Type: application/octet-stream\r\nX-Filename: held.bin"
+                        + "\r\nContent-Length: 10\r\nConnection: close\r\n\r\nhalf").getBytes(StandardCharsets.UTF_8));
+                socket.getOutputStream().flush();
+                held.add(socket);
+            }
+            Thread.sleep(1000);
+            var refused = upload(blade.port(), ann, "one-more.bin", "application/octet-stream", new byte[10]);
+            assertEquals(503, refused.status, refused.body());
+            for (var socket : held) {
+                socket.getOutputStream().write("-done!".getBytes(StandardCharsets.UTF_8));
+                socket.getOutputStream().flush();
+                var answer = TestSupport.readHttpResponse(new java.io.BufferedInputStream(socket.getInputStream()));
+                assertEquals(200, answer.status, answer.body());
+                socket.close();
+            }
+            assertEquals(200, upload(blade.port(), ann, "one-more.bin", "application/octet-stream", new byte[10]).status);
+        } finally {
+            db.drop();
+        }
+    }
+
+    @Test
+    void theCountOfEachOwnerFollowsEveryUploadAndDeleteAndIsMadeForAnOlderDatabase() throws Exception {
+        var db = Server.make(SCHEMA).withoutAutoAdmin();
+        try {
+            try (var blade = db.run(new FilesApp())) {
+                var people = List.of(blade.signIn("Ann"), blade.signIn("Bob"), blade.signIn("Cid"), blade.signIn("Dee"));
+                var statuses = new java.util.concurrent.ConcurrentLinkedQueue<Integer>();
+                var threads = new java.util.ArrayList<Thread>();
+                for (var person : people) {
+                    for (int i = 0; i < 5; i++) {
+                        int size = 1000 + i;
+                        threads.add(Thread.ofVirtual().start(() -> {
+                            try {
+                                statuses.add(upload(blade.port(), person, "f.bin", "application/octet-stream", new byte[size]).status);
+                            } catch (Exception e) {
+                                statuses.add(-1);
+                            }
+                        }));
+                    }
+                }
+                for (var thread : threads) thread.join();
+                assertEquals(java.util.Collections.nCopies(20, 200), List.copyOf(statuses));
+                assertCountsMatchFiles(db);
+                assertEquals(5010L, bytesOf(db, "Ann"));
+
+                var fileId = TestSupport.Json.asString(upload(blade.port(), people.get(0), "doc.txt", "text/plain", new byte[7]).jsonObject().get("id"));
+                var saved = TestSupport.request(blade.port(), "POST", "/api/filesApp/saveDoc",
+                        Map.of("Authorization", "Bearer " + people.get(0), "Content-Type", "application/json"),
+                        ("{\"title\":\"Doc\",\"file\":\"" + fileId + "\"}").getBytes(StandardCharsets.UTF_8));
+                assertEquals(5017L, bytesOf(db, "Ann"));
+                long docId = TestSupport.Json.asLong(saved.jsonObject().get("id"));
+                assertEquals(204, TestSupport.request(blade.port(), "POST", "/api/filesApp/deleteDoc",
+                        Map.of("Authorization", "Bearer " + people.get(0), "Content-Type", "application/json"),
+                        ("{\"id\":" + docId + ",\"failAfterDelete\":false}").getBytes(StandardCharsets.UTF_8)).status);
+                assertEquals(5010L, bytesOf(db, "Ann"));
+                db.sql("update blade_file set size = size + 1 where owner = (select id from blade_user where name = 'Bob')");
+                db.sql("delete from blade_user where name = 'Cid'");
+                assertCountsMatchFiles(db);
+            }
+            db.sql("drop table blade_file_usage; drop function blade_file_usage() cascade"); // a database made before the count
+            try (var _ = db.run(new FilesApp())) {
+                assertCountsMatchFiles(db);
+                assertEquals(5015L, bytesOf(db, "Bob"));
+            }
+        } finally {
+            db.drop();
+        }
+    }
+
+    private static void assertCountsMatchFiles(Server db) throws Exception {
+        try (var conn = DriverManager.getConnection(db.jdbc()); var st = conn.createStatement(); var rows = st.executeQuery("""
+                select count(*) from (select owner, sum(size) as bytes from blade_file group by owner) f
+                full join blade_file_usage u on coalesce(u.owner, 0) = coalesce(f.owner, 0)
+                where coalesce(f.bytes, 0) <> coalesce(u.bytes, 0)""")) {
+            rows.next();
+            assertEquals(0, rows.getInt(1), "blade_file_usage must match blade_file");
+        }
+    }
+
+    private static long bytesOf(Server db, String name) throws Exception {
+        try (var conn = DriverManager.getConnection(db.jdbc()); var st = conn.createStatement(); var rows = st.executeQuery(
+                "select bytes from blade_file_usage where owner = (select id from blade_user where name = '" + name + "')")) {
+            return rows.next() ? rows.getLong(1) : 0;
+        }
+    }
+
+    /** Sends the body in the background and reads the answer, which must come before the server could have read it all. */
+    private static void assertRefusedEarly(int port, String token, long contentLength) throws Exception {
+        try (var socket = new java.net.Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(10_000);
+            var out = socket.getOutputStream();
+            out.write(("POST /api/blade/files HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nAuthorization: Bearer " + token
+                    + "\r\nContent-Type: application/octet-stream\r\nX-Filename: big.bin\r\nContent-Length: " + contentLength
+                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            var sent = new java.util.concurrent.atomic.AtomicLong();
+            var sender = Thread.ofVirtual().start(() -> {
+                var chunk = new byte[64 * 1024];
+                try {
+                    while (sent.get() < contentLength) {
+                        int n = (int) Math.min(chunk.length, contentLength - sent.get());
+                        out.write(chunk, 0, n);
+                        sent.addAndGet(n);
+                    }
+                } catch (java.io.IOException closed) {
+                    // the server has answered and closed
+                }
+            });
+            var answer = TestSupport.readHttpResponse(new java.io.BufferedInputStream(socket.getInputStream()));
+            long sentBeforeAnswer = sent.get();
+            socket.close();
+            sender.join();
+            assertEquals(413, answer.status, answer.body());
+            assertTrue(sentBeforeAnswer < FilesStore.MAX_FILE_BYTES - 1024 * 1024, "answered after " + sentBeforeAnswer + " bytes");
         }
     }
 

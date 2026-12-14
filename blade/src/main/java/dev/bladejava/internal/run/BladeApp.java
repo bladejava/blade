@@ -546,7 +546,9 @@ public final class BladeApp {
         if (action.isJob()) return ScopedValue.where(Uploads.STORE, files).where(Uploads.CALLER, call.user())
                 .call(() -> jobs.start(action, call, all));
         if (action.write()) return ScopedValue.where(Uploads.STORE, files).where(Uploads.CALLER, call.user())
-                .call(() -> jobs.write(action, call, all));
+                .call(() -> action.target() instanceof Action.BeforeWrite before
+                        ? before.around(action, arguments, () -> jobs.write(action, call, all))
+                        : jobs.write(action, call, all));
         if (action.returnsResponse()) {
             var response = readResponse(action, arguments, all);
             if (test && action.who() == Who.USER && action.role().isEmpty()) askStrangerResponse(action, arguments, response, call.user().orElseThrow(), all);

@@ -15,6 +15,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
@@ -36,6 +38,10 @@ public final class Crypto {
     private static final String PREFIX = "enc:v1:";
     private static final String TEST_SECRET = "blade-test-secret-0123456789abcdef0123456789abcdef";
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** A hash holds its carrier thread for its whole run, so one carrier always stays free for /health and the rest. */
+    public static final int PASSWORDS_AT_ONCE = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+    private static final Semaphore PASSWORDS = new Semaphore(PASSWORDS_AT_ONCE, true);
+    private static final long PASSWORD_WAIT_SECONDS = 10;
 
     /** Stored secret could not be decrypted with the current BLADE_SECRET. Never treat as empty. */
     public static final class Unreadable extends RuntimeException {
@@ -186,6 +192,14 @@ public final class Crypto {
     }
 
     private static byte[] pbkdf2(String password, byte[] salt, int rounds) {
+        boolean turn;
+        try {
+            turn = PASSWORDS.tryAcquire(PASSWORD_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            turn = false;
+        }
+        if (!turn) throw new Limit.Reached("Too many passwords are being checked right now. Try again in a moment.");
         try {
             var spec = new PBEKeySpec(password.toCharArray(), salt, rounds, 256);
             try {
@@ -195,6 +209,8 @@ public final class Crypto {
             }
         } catch (GeneralSecurityException e) {
             throw new AssertionError("Every Java has PBKDF2WithHmacSHA256", e);
+        } finally {
+            PASSWORDS.release();
         }
     }
 
