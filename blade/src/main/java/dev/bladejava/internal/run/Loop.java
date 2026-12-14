@@ -17,6 +17,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -71,6 +72,7 @@ public final class Loop {
     private final int jobRetentionDays;
     private final Semaphore wakes = new Semaphore(0);
     private final Set<String> runningAt = ConcurrentHashMap.newKeySet();
+    private Map<Journal.Work, Moment> orphans = Map.of(); // used by the thread only
     private final Thread thread = Thread.ofPlatform().daemon().name("blade-loop").unstarted(this::run);
     private Connection connection; // used by the thread only, after start
     private volatile Optional<Moment> reported = Optional.empty();
@@ -188,6 +190,7 @@ public final class Loop {
         if (closing) return 0;
         if (judge && !wasSilent) {
             takeFromTheDead();
+            abandonOrphans();
             Journal.purgeDone(jobRetentionDays);
             Journal.forgetOld(Math.clamp(settings.bladeLong("jobDays", 90), 1, 36_500));
         }
@@ -227,6 +230,26 @@ public final class Loop {
         Sql.run("delete from blade_error where made_at < now() - interval '30 days'");
         RateLimiter.forgetOld();
         Users.forgetGuests();
+    }
+
+    /**
+     * A job that is this server's in the database, but whose method ended without leaving it, would wait for nobody.
+     * Only one held so for a whole report is left: one that starts here has its row a moment before it has its id.
+     */
+    private void abandonOrphans() {
+        var held = journal.held();
+        var running = jobs.runningIds();
+        var seen = new HashMap<Journal.Work, Moment>();
+        for (var work : held) {
+            if (running.contains(work.id())) continue;
+            var since = orphans.getOrDefault(work, Moment.now());
+            if (since.isWithin(REPORT)) seen.put(work, since);
+            else if (journal.abandon(work, Journal.Standing.stuck(Journal.Cure.RETRY,
+                    "This server stopped running it without saying why. The log has the details. Try again."))) {
+                Logs.LOG.log(Level.WARNING, "job {0} of {1} ran nowhere and is stuck now", String.valueOf(work.id()), work.action());
+            }
+        }
+        orphans = seen;
     }
 
     private long untilNext() {

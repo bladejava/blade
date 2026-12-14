@@ -293,6 +293,77 @@ class JobsTest {
         }
     }
 
+    @Test
+    void aJobWhoseStuckStateCannotBeWrittenAtFirstIsStuckAndToldAndGoesOnLater() throws Exception {
+        class Broken extends Outside {
+            @Write(ADMIN)
+            String order(Job job) {
+                var receipt = job.once(this::pay, "Ann");
+                return receipt.substring(0, end());
+            }
+
+            int end() { throw new IllegalStateException("a bug"); }
+        }
+        long id;
+        try (var blade = database.run(new Broken())) {
+            // The first time a job is to be stuck the database cancels it, as a statement_timeout would.
+            database.sql("""
+                    create sequence boom;
+                    create function boom() returns trigger language plpgsql as $$ begin
+                        if new.state = 'STUCK' and nextval('boom') = 1 then raise exception 'canceling statement' using errcode = '57014'; end if;
+                        return new;
+                    end $$;
+                    create trigger boom before update on blade_job for each row execute function boom()""");
+            id = id(call(blade, "broken/order", "{}", "a"));
+            var stuck = await(blade, id, "stuck");
+            assertEquals(List.of("retry", "stop"), stuck.get("answers"));
+            assertTrue(stuck.get("reason").toString().contains("Recording a step failed"), stuck.toString());
+            assertEquals(List.of("told"), rows("select case when alert_at is null then 'silent' else 'told' end from blade_job where owner is null and id = " + id));
+            database.sql("drop trigger boom on blade_job; drop function boom(); drop sequence boom");
+        }
+        try (var blade = database.run(new Broken() {
+            @Override
+            int end() { return 7; }
+        })) {
+            assertEquals("receipt", await(blade, id, "done").get("result"));
+            assertEquals(List.of("pay Ann"), world);
+        }
+    }
+
+    @Test
+    void aJobThatIsThisServersButRunsNowhereIsFoundAndStuck() throws Exception {
+        class Asks {
+            @Write(ADMIN)
+            String order(Job job) { return job.ask("Go?") ? "went" : "stayed"; }
+        }
+        try (var blade = database.run(new Asks())) {
+            long id = id(call(blade, "asks/order", "{}", "a"));
+            await(blade, id, "asking");
+            database.sql("update blade_job set state = 'WORKING', owner = (select id from blade_server) where id = " + id);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            var job = job(blade, id);
+            while (!job.get("state").equals("stuck")) {
+                assertTrue(System.nanoTime() < deadline, "not found: " + job);
+                Thread.sleep(50);
+                job = job(blade, id);
+            }
+            assertTrue(job.get("reason").toString().contains("stopped running it"), job.toString());
+            assertEquals(List.of("told"), rows("select case when alert_at is null then 'silent' else 'told' end from blade_job where owner is null and id = " + id));
+            settle(blade, id, "{\"retry\":true}");
+            await(blade, id, "asking");
+            blade.answer(true);
+            assertEquals("went", await(blade, id, "done").get("result"));
+        }
+    }
+
+    private List<String> rows(String sql) throws Exception {
+        try (var db = DriverManager.getConnection(database.jdbc()); var statement = db.createStatement(); var rows = statement.executeQuery(sql)) {
+            var all = new ArrayList<String>();
+            while (rows.next()) all.add(rows.getString(1));
+            return all;
+        }
+    }
+
     class Payments {
         int pay(String person) {
             world.add("pay " + person);

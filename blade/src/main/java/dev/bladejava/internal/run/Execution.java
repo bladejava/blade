@@ -156,10 +156,29 @@ public final class Execution implements JobRecorder {
                     });
         } catch (Throwable e) { // not even the record can be written
             Logs.failed(work.action(), e);
-            answer.completeExceptionally(e);
+            if ((halt == null || halt.why != Why.CLOSING) && abandon()) answer.complete(new Answer.NotOver(work.id(), Jobs.lower(State.STUCK)));
+            else answer.completeExceptionally(e); // when closing, leaving hands it over
         } finally {
             jobs.ended(this);
         }
+    }
+
+    /** Once more on a connection of its own, so that a job this server cannot run is stuck and told, not silently held. */
+    private boolean abandon() {
+        if (work.id() == 0) return false;
+        var standing = Standing.stuck(Cure.RETRY, "Recording a step failed. The log has the details. Try again.");
+        try {
+            if (!database.statement(() -> journal.abandon(work, standing))) return false;
+            jobs.events().state(work.id(), standing);
+            return true;
+        } catch (Throwable e) {
+            Logs.LOG.log(Level.WARNING, "Job " + work.id() + " stays with this server until its loop finds it", e);
+            return false;
+        }
+    }
+
+    public long id() {
+        return work.id();
     }
 
     private void callFromTop() throws Exception {
