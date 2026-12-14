@@ -224,11 +224,15 @@ public final class Users {
         return token;
     }
 
-    /** Guests without an open job who did not come back for 30 days, plus expired sessions and OAuth states. */
+    /** Guests without an open job who did not come back for 30 days, plus expired sessions and OAuth states, and MCP clients registered over 30 days ago that hold no live code or token. */
     public static int forgetGuests() {
         Sql.run("delete from blade_session where expires and seen_at < now() - interval '30 days'");
         Sql.run("delete from blade_oauth_state where created_at < now() - interval '1 hour'");
         Sql.run("delete from blade_oauth_code where expires_at < now()");
+        Sql.run("""
+                delete from blade_oauth_client c where created_at < now() - interval '30 days'
+                    and not exists (select from blade_oauth_code k where k.client_id = c.client_id)
+                    and not exists (select from blade_oauth_token t where t.client_id = c.client_id and t.revoked_at is null and t.expires_at > now())""");
         Sql.run("delete from blade_email_code where expires_at < now() - interval '1 hour' or (used_at is not null and used_at < now() - interval '1 hour')");
         return Sql.run("""
                 delete from blade_user u where guest
@@ -630,14 +634,12 @@ public final class Users {
         return codes;
     }
 
-    public static void disable2fa(User user, String password, String code, Crypto crypto, String twoFactorPolicy) {
+    public static void disable2fa(User user, CheckedPassword password, String code, Crypto crypto, String twoFactorPolicy) {
         if (requires2faSetup(user, false, twoFactorPolicy)) {
             throw new Problem("Two-factor authentication is required by server policy and cannot be disabled");
         }
         var row = findUserById(user.id()).orElseThrow(() -> new Problem("User not found"));
-        if (row.passwordHash.isPresent() && !Crypto.verifyPassword(password, row.passwordHash.get())) {
-            throw Problems.of("Current password is wrong", Optional.of("password"));
-        }
+        requirePassword(row, password, "password", "Current password is wrong");
         if (row.totpEnabled) verifySecondFactor(row, code, crypto);
         Sql.run("update blade_user set totp_enabled = false, totp_secret = null, totp_last_step = null, totp_failures = 0, totp_locked_until = null where id = ?",
                 user.id());
@@ -659,26 +661,36 @@ public final class Users {
         return Bridge.newUser(user.id(), clean, user.email(), user.admin(), false, Bridge.userRoles(user));
     }
 
-    public static void changePassword(Principal principal, String currentPassword, String newPassword) {
-        validatePassword(newPassword);
+    /**
+     * A password checked before the write transaction, so that PBKDF2 holds no database connection:
+     * the hash it was checked against, whether it was right, and the hash of the new password when there is one.
+     */
+    public record CheckedPassword(Optional<String> seen, boolean right, Optional<String> newHash) {}
+
+    /** Reads the hash in a statement of its own and does the PBKDF2 work after it, outside any transaction. */
+    public static CheckedPassword checkPassword(BladeApp app, User user, String password, Optional<String> newPassword) {
+        newPassword.ifPresent(Users::validatePassword);
+        var seen = app.statement(() -> findUserById(user.id()).orElseThrow(() -> new Problem("User not found")).passwordHash);
+        boolean right = seen.isEmpty() || Crypto.verifyPassword(password, seen.get());
+        return new CheckedPassword(seen, right, right ? newPassword.map(Crypto::hashPassword) : Optional.empty());
+    }
+
+    private static void requirePassword(UserRow row, CheckedPassword checked, String field, String wrong) {
+        if (!checked.seen().equals(row.passwordHash)) throw new Problem("The password was changed meanwhile. Try again.");
+        if (!checked.right()) throw Problems.of(wrong, Optional.of(field));
+    }
+
+    public static void changePassword(Principal principal, CheckedPassword checked) {
         var row = findUserById(principal.user.id()).orElseThrow(() -> new Problem("User not found"));
-        if (row.passwordHash.isPresent()) {
-            if (currentPassword == null || !Crypto.verifyPassword(currentPassword, row.passwordHash.get())) {
-                throw Problems.of("Current password is wrong", Optional.of("currentPassword"));
-            }
-        }
-        Sql.run("update blade_user set password_hash = ? where id = ?", Crypto.hashPassword(newPassword), principal.user.id());
+        requirePassword(row, checked, "currentPassword", "Current password is wrong");
+        Sql.run("update blade_user set password_hash = ? where id = ?", checked.newHash().orElseThrow(), principal.user.id());
         // Contract 4: A new password ends all other sessions.
         Sql.run("delete from blade_session where person = ? and hash <> ?", principal.user.id(), principal.sessionHash);
     }
 
-    public static void deleteAccount(User user, Optional<String> password) {
+    public static void deleteAccount(User user, CheckedPassword password) {
         var row = findUserById(user.id()).orElseThrow(() -> new Problem("User not found"));
-        if (row.passwordHash.isPresent()) {
-            if (password.isEmpty() || !Crypto.verifyPassword(password.get(), row.passwordHash.get())) {
-                throw Problems.of("Password is wrong", Optional.of("password"));
-            }
-        }
+        requirePassword(row, password, "password", "Password is wrong");
         Sql.run("delete from blade_user where id = ?", user.id());
     }
 

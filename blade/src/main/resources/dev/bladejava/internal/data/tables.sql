@@ -303,6 +303,26 @@ create table blade_file(
     created      timestamptz not null default now()
 );
 create index on blade_file(owner);
+-- What each owner keeps in blade_file, so a quota reads one row instead of adding up every file. Kept by the trigger.
+create table blade_file_usage(
+    owner bigint unique nulls not distinct references blade_user on delete cascade,
+    bytes bigint not null default 0
+);
+create function blade_file_usage() returns trigger language plpgsql as $$
+begin
+    if tg_op <> 'INSERT' and old.owner is null then
+        update blade_file_usage set bytes = bytes - old.size where owner is null;
+    elsif tg_op <> 'INSERT' then
+        update blade_file_usage set bytes = bytes - old.size where owner = old.owner;
+    end if;
+    if tg_op <> 'DELETE' then
+        insert into blade_file_usage(owner, bytes) values(new.owner, new.size)
+        on conflict (owner) do update set bytes = blade_file_usage.bytes + excluded.bytes;
+    end if;
+    return null;
+end $$;
+create trigger blade_file_usage after insert or delete or update of owner, size on blade_file
+    for each row execute function blade_file_usage();
 
 -- Transactional mail outbox. Written in the caller's transaction and delivered in the background.
 create table blade_mail(

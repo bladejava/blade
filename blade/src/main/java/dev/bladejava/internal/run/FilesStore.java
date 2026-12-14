@@ -33,6 +33,8 @@ import java.util.UUID;
  */
 public final class FilesStore implements Uploads {
     public static final int MAX_FILE_BYTES = 25 * 1024 * 1024;
+    /** Each upload is read into memory first, so together they take at most a quarter of the heap. */
+    public static final int UPLOADS_AT_ONCE = (int) Math.clamp(Runtime.getRuntime().maxMemory() / (4L * MAX_FILE_BYTES), 2, 16);
     public static final long MAX_PRESIGN_FILE_BYTES = 5L * 1024L * 1024L * 1024L;
     public static final long USER_LIMIT_BYTES = 1024L * 1024L * 1024L;
     public static final long GUEST_TOTAL_LIMIT_BYTES = 1024L * 1024L * 1024L;
@@ -88,32 +90,21 @@ public final class FilesStore implements Uploads {
         var name = cleanFilename(rawName);
         var contentType = cleanContentType(rawType);
         long size = data.length;
-        long totalLimit = Math.max(0L, settings.bladeLong("filesGb", 10L)) * 1024L * 1024L * 1024L;
+        checkRoom(user, size);
         var id = UUID.randomUUID();
-        if (objectStorage.isConfigured()) {
-            database.statement(() -> {
-                checkQuotas(user, size, totalLimit);
+        String storageKey = objectStorage.isConfigured() ? storageKeyFor(id, name) : null;
+        if (storageKey != null) objectStorage.put(storageKey, contentType, data);
+        try {
+            database.write("blade/files/upload", Optional.of(user), () -> {
+                insertRow(Database.CURRENT.get().connection, id, Optional.of(user.id()), name, contentType, size,
+                        storageKey == null ? data : EMPTY_BYTES, storageKey, false);
+                checkOwnUse(user, 0);
                 return null;
             });
-            String storageKey = storageKeyFor(id, name);
-            objectStorage.put(storageKey, contentType, data);
-            try {
-                database.write("blade/files/upload", Optional.of(user), () -> {
-                    checkQuotas(user, size, totalLimit);
-                    insertRow(Database.CURRENT.get().connection, id, Optional.of(user.id()), name, contentType, size, EMPTY_BYTES, storageKey, false);
-                    return null;
-                });
-            } catch (Throwable t) {
-                deleteObjectQuietly(storageKey);
-                throw t;
-            }
-            return id;
+        } catch (Throwable t) {
+            deleteObjectQuietly(storageKey);
+            throw t;
         }
-        database.write("blade/files/upload", Optional.of(user), () -> {
-            checkQuotas(user, size, totalLimit);
-            insertRow(Database.CURRENT.get().connection, id, Optional.of(user.id()), name, contentType, size, data, null, false);
-            return null;
-        });
         return id;
     }
 
@@ -147,12 +138,12 @@ public final class FilesStore implements Uploads {
         }
         var name = cleanFilename(rawName);
         var contentType = cleanContentType(rawType);
-        long totalLimit = Math.max(0L, settings.bladeLong("filesGb", 10L)) * 1024L * 1024L * 1024L;
+        checkRoom(user, size);
         var id = UUID.randomUUID();
         String storageKey = storageKeyFor(id, name);
         database.write("blade/files/presign", Optional.of(user), () -> {
-            checkQuotas(user, size, totalLimit);
             insertRow(Database.CURRENT.get().connection, id, Optional.of(user.id()), name, contentType, size, EMPTY_BYTES, storageKey, false);
+            checkOwnUse(user, 0);
             return null;
         });
         String uploadUrl = objectStorage.presignPut(storageKey, contentType, size, PRESIGN_PUT_TTL);
@@ -219,25 +210,43 @@ public final class FilesStore implements Uploads {
         }
     }
 
+    /**
+     * Refuses a file that does not fit, before its bytes are read or stored. It reads the counts of blade_file_usage
+     * outside any write, so the shared limits can be passed by the uploads that are under way at the same moment;
+     * the limit of one person is checked again inside the write.
+     */
+    public void checkRoom(User user, long addedBytes) throws Exception {
+        long totalLimit = Math.max(0L, settings.bladeLong("filesGb", 10L)) * 1024L * 1024L * 1024L;
+        database.statement(() -> {
+            checkQuotas(user, addedBytes, totalLimit);
+            return null;
+        });
+    }
+
     private void checkQuotas(User user, long addedBytes, long totalLimit) {
-        long totalUsed = Sql.list(Long.class, "select coalesce(sum(size), 0)::bigint from blade_file").getFirst();
+        long totalUsed = Sql.list(Long.class, "select coalesce(sum(bytes), 0)::bigint from blade_file_usage").getFirst();
         if (totalUsed + addedBytes > totalLimit) {
             throw new QuotaExceeded("Total file storage limit (" + settings.bladeLong("filesGb", 10L) + " GB) reached.");
         }
         if (Bridge.isGuest(user)) {
             long guestUsed = Sql.list(Long.class, """
-                    select coalesce(sum(f.size), 0)::bigint from blade_file f
+                    select coalesce(sum(f.bytes), 0)::bigint from blade_file_usage f
                     join blade_user u on u.id = f.owner where u.guest""").getFirst();
             if (guestUsed + addedBytes > GUEST_TOTAL_LIMIT_BYTES) {
                 throw new QuotaExceeded("Guest file storage limit (1 GB) reached. Sign up to upload more.");
             }
             return;
         }
-        if (user.admin()) return;
+        checkOwnUse(user, addedBytes);
+    }
+
+    /** Reads only the row of this person, so uploads of different people do not collide in their writes. */
+    private static void checkOwnUse(User user, long addedBytes) {
+        if (Bridge.isGuest(user) || user.admin()) return;
         boolean verified = Sql.list(Boolean.class, "select email_verified from blade_user where id = ?", user.id())
                 .stream().findFirst().orElse(false);
         long userLimit = verified ? USER_LIMIT_BYTES : UNVERIFIED_USER_LIMIT_BYTES;
-        long userUsed = Sql.list(Long.class, "select coalesce(sum(size), 0)::bigint from blade_file where owner = ?", user.id()).getFirst();
+        long userUsed = Sql.list(Long.class, "select coalesce(sum(bytes), 0)::bigint from blade_file_usage where owner = ?", user.id()).getFirst();
         if (userUsed + addedBytes > userLimit) {
             String label = verified ? "1 GB" : "50 MB (verify your email for 1 GB)";
             throw new QuotaExceeded("Your file storage limit (" + label + ") has been reached.");

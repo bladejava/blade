@@ -181,6 +181,16 @@ class LoginAndTwoFactorTest {
             var cookie2 = extractCookie(s2);
             assertNotEquals(cookie1, cookie2);
 
+            // A wrong current password or a short new one changes nothing
+            var wrongCurrent = post(blade.port(), cookie2, "/api/blade/changePassword",
+                    "{\"currentPassword\":\"not-the-password\",\"newPassword\":\"brand-new-strong-pw\"}", "");
+            assertEquals(400, wrongCurrent.status, wrongCurrent.body());
+            assertTrue(wrongCurrent.body().contains("currentPassword"), wrongCurrent.body());
+            var tooShort = post(blade.port(), cookie2, "/api/blade/changePassword",
+                    "{\"currentPassword\":\"very-strong-password\",\"newPassword\":\"short\"}", "");
+            assertEquals(400, tooShort.status, tooShort.body());
+            assertEquals(200, get(blade.port(), cookie1, "/api/authApp/whoAmI").status, "nothing changed, so session 1 lives");
+
             // Change password on session 2 -> invalidates session 1!
             var ch = post(blade.port(), cookie2, "/api/blade/changePassword",
                     "{\"currentPassword\":\"very-strong-password\",\"newPassword\":\"brand-new-strong-pw\"}", "");
@@ -202,6 +212,10 @@ class LoginAndTwoFactorTest {
                     "{\"email\":\"alice@example.com\",\"password\":\"brand-new-strong-pw\"}", "");
             assertEquals(200, s3.status);
             var cookie3 = extractCookie(s3);
+            var oldLogin = post(blade.port(), null, "/api/blade/login",
+                    "{\"email\":\"alice@example.com\",\"password\":\"very-strong-password\"}", "");
+            assertEquals(401, oldLogin.status, "the old password no longer works");
+            assertEquals(400, post(blade.port(), cookie3, "/api/blade/deleteAccount", "{\"password\":\"very-strong-password\"}", "").status);
             var del = post(blade.port(), cookie3, "/api/blade/deleteAccount", "{\"password\":\"brand-new-strong-pw\"}", "");
             assertEquals(204, del.status, del.body());
             assertEquals(401, get(blade.port(), cookie3, "/api/authApp/whoAmI").status);

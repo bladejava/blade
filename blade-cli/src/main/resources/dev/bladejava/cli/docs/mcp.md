@@ -11,7 +11,7 @@ Nothing to type. `blade new` writes the settings of Claude Code, Codex and Gemin
 Blade includes a built-in OAuth 2.1 authorization server for `/mcp` powered by Nimbus `oauth2-oidc-sdk`:
 
 - Discovery metadata at `/.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource/mcp`) and `/.well-known/oauth-authorization-server`.
-- Dynamic Client Registration (`POST /oauth/register`) and Client ID Metadata Documents (fetched over HTTPS from public addresses only, max 64 KB).
+- Dynamic Client Registration (`POST /oauth/register`) and Client ID Metadata Documents (fetched over HTTPS from public addresses only, max 64 KB). A registered client that holds no live code or token is forgotten 30 days after it registered.
 - Browser consent at `GET/POST /oauth/authorize` displaying the callback domain, mandatory PKCE (`S256`), single-use authorization codes exchanged at `POST /oauth/token`, and token revocation at `POST /oauth/revoke`.
 - Users manage and revoke authorized MCP clients via `/api/blade/oauth/apps` (and `/blade/account`).
 

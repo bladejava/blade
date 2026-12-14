@@ -32,6 +32,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
+import static dev.bladejava.Who.ANY_USER;
 import static dev.bladejava.Who.EVERYONE;
 import static dev.bladejava.Who.GUEST;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -73,6 +74,11 @@ class ObjectStorageTest {
             long id = Db.one(Long.class, "insert into doc(owner, title, file) values(?, ?, ?) returning id",
                     me.id(), title, poster);
             return new StoredDoc(id, title, poster);
+        }
+
+        @Write(ANY_USER)
+        public int byteCount(Upload file) {
+            return file.bytes().length;
         }
 
         @Read
@@ -321,6 +327,43 @@ class ObjectStorageTest {
                 assertTrue(TestSupport.Json.asString(res.jsonObject().get("uploadUrl")).contains("X-Amz-Signature="));
             } finally {
                 dbGuest.drop();
+            }
+        }
+    }
+
+    @Test
+    void bytesOfAnObjectLargerThan25MbAreRefusedInsteadOfReadIntoMemory() throws Exception {
+        try (var s3 = new FakeS3Server(BUCKET, REGION, ACCESS_KEY, SECRET_KEY)) {
+            var db = Server.make(SCHEMA).env(Map.of(
+                    "S3_ENDPOINT", s3.endpoint(),
+                    "S3_BUCKET", BUCKET,
+                    "S3_ACCESS_KEY_ID", ACCESS_KEY,
+                    "S3_SECRET_ACCESS_KEY", SECRET_KEY));
+            try (var blade = db.run(new MediaApp())) {
+                var ann = blade.signIn("Ann");
+                var client = HttpClient.newHttpClient();
+                for (int size : List.of(1000, 30 * 1024 * 1024)) {
+                    var presigned = TestSupport.request(blade.port(), "POST", "/api/blade/files/presign",
+                            Map.of("Authorization", "Bearer " + ann, "Content-Type", "application/json"),
+                            ("{\"name\":\"clip.mp4\",\"type\":\"video/mp4\",\"size\":" + size + "}").getBytes(StandardCharsets.UTF_8));
+                    assertEquals(200, presigned.status, presigned.body());
+                    var put = client.send(HttpRequest.newBuilder(URI.create(TestSupport.Json.asString(presigned.jsonObject().get("uploadUrl"))))
+                            .header("Content-Type", "video/mp4")
+                            .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[size])).build(), HttpResponse.BodyHandlers.ofString());
+                    assertEquals(200, put.statusCode());
+                    var read = TestSupport.request(blade.port(), "POST", "/api/mediaApp/byteCount",
+                            Map.of("Authorization", "Bearer " + ann, "Content-Type", "application/json"),
+                            ("{\"file\":\"" + TestSupport.Json.asString(presigned.jsonObject().get("id")) + "\"}").getBytes(StandardCharsets.UTF_8));
+                    if (size == 1000) {
+                        assertEquals(200, read.status, read.body());
+                        assertEquals("1000", read.body());
+                    } else {
+                        assertEquals(400, read.status, read.body());
+                        assertTrue(read.body().contains("larger than 25 MB"), read.body());
+                    }
+                }
+            } finally {
+                db.drop();
             }
         }
     }

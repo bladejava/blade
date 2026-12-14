@@ -235,6 +235,35 @@ class AccountAttackTest {
     }
 
     @Test
+    void manyPasswordsAtOnceLeaveRoomForHealth() throws Exception {
+        database.proxies(1);
+        try (var blade = database.run(new App())) {
+            int callers = 3 * Runtime.getRuntime().availableProcessors() + 3; // more than the carrier threads of virtual threads
+            var done = new java.util.concurrent.CountDownLatch(callers);
+            var statuses = new java.util.concurrent.ConcurrentLinkedQueue<Integer>();
+            for (int i = 0; i < callers; i++) {
+                var from = "X-Forwarded-For: 198.51.100." + (i % 250) + "\r\n";
+                var body = "{\"email\":\"nobody" + i + "@ex.com\",\"password\":\"wrong-password-123\"}";
+                Thread.ofVirtual().start(() -> {
+                    try {
+                        statuses.add(post(blade, "/api/blade/login", from, body).status);
+                    } catch (Exception e) {
+                        statuses.add(-1);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            Thread.sleep(150); // they are all hashing now, or waiting for their turn
+            long healthMs = millis(() -> assertEquals(200, get(blade, "/health", "").status));
+            assertTrue(done.getCount() > 0, "the logins were still running");
+            assertTrue(healthMs < 200, "/health took " + healthMs + " ms while " + done.getCount() + " logins ran");
+            assertTrue(done.await(60, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(java.util.Collections.nCopies(callers, 401), List.copyOf(statuses), "they waited for their turn, none failed");
+        }
+    }
+
+    @Test
     void signUpsThatFailCountToo() throws Exception {
         try (var blade = database.run(new App())) {
             signUp(blade, "Ann");
