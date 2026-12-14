@@ -173,8 +173,8 @@ class ObservabilityAndStoppingTest {
                 assertEquals(1L, TestSupport.Json.asLong(obj.get("job")));
                 sawJobStep = true;
             }
-            if ("slow_sql".equals(kind)) {
-                assertTrue(String.valueOf(obj.get("sql")).contains("pg_sleep"));
+            // A busy runner can make any other statement slow too; only the pg_sleep one must be there.
+            if ("slow_sql".equals(kind) && String.valueOf(obj.get("sql")).contains("pg_sleep")) {
                 sawSlowSql = true;
             }
         }

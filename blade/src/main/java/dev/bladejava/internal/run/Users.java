@@ -224,11 +224,15 @@ public final class Users {
         return token;
     }
 
-    /** Guests without an open job who did not come back for 30 days, plus expired sessions and OAuth states. */
+    /** Guests without an open job who did not come back for 30 days, plus expired sessions and OAuth states, and MCP clients registered over 30 days ago that hold no live code or token. */
     public static int forgetGuests() {
         Sql.run("delete from blade_session where expires and seen_at < now() - interval '30 days'");
         Sql.run("delete from blade_oauth_state where created_at < now() - interval '1 hour'");
         Sql.run("delete from blade_oauth_code where expires_at < now()");
+        Sql.run("""
+                delete from blade_oauth_client c where created_at < now() - interval '30 days'
+                    and not exists (select from blade_oauth_code k where k.client_id = c.client_id)
+                    and not exists (select from blade_oauth_token t where t.client_id = c.client_id and t.revoked_at is null and t.expires_at > now())""");
         Sql.run("delete from blade_email_code where expires_at < now() - interval '1 hour' or (used_at is not null and used_at < now() - interval '1 hour')");
         return Sql.run("""
                 delete from blade_user u where guest
