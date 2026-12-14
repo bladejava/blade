@@ -176,55 +176,113 @@ class EmailLoginTest {
         }
     }
 
+    /** Moves the test clock just past the next full hour, so hourly windows cannot roll over mid-test. */
+    private static void startOfHour(dev.bladejava.Blade blade, String jdbc) throws Exception {
+        try (var conn = DriverManager.getConnection(jdbc);
+             var st = conn.createStatement();
+             var rs = st.executeQuery("select extract(epoch from date_trunc('hour', now()) + interval '1 hour' - now())")) {
+            assertTrue(rs.next());
+            blade.advance(Duration.ofMillis((long) (rs.getDouble(1) * 1000) + 1000));
+        }
+    }
+
+    private static int verifyCode(int port, String email, String code) throws Exception {
+        return postJson(port, "/api/blade/login/email/verify", "{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}").status;
+    }
+
+    private static int verifyLink(int port, String token) throws Exception {
+        return postJson(port, "/api/blade/login/email/verify", "{\"token\":\"" + token + "\"}").status;
+    }
+
+    private static String other(String code) {
+        return code.equals("000000") ? "111111" : "000000";
+    }
+
     @Test
-    void fiveWrongAttemptsInvalidateCodeAndExpiredOrSupersededCodesAreRejected() throws Exception {
+    void fiveWrongAttemptsInvalidateCodeButNotLinkAndExpiredOrSupersededCodesAreRejected() throws Exception {
         var db = Server.make(SCHEMA).withoutAutoAdmin();
         try (var blade = db.run(new App())) {
-            // 1. Five wrong guesses invalidate the active code even if attempt #6 is right
+            startOfHour(blade, db.jdbc());
+            // 1. Five wrong guesses invalidate the code even if attempt #6 is right, but its Magic Link still works
             assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"brute@example.com\"}").status);
             var rightCode = extractCode(latestMail(db.jdbc(), "brute@example.com"));
             var rightMagic = extractMagicToken(latestMail(db.jdbc(), "brute@example.com"));
-            var wrongCode = rightCode.equals("000000") ? "111111" : "000000";
-
             for (int i = 0; i < 5; i++) {
-                var bad = postJson(blade.port(), "/api/blade/login/email/verify",
-                        "{\"email\":\"brute@example.com\",\"code\":\"" + wrongCode + "\"}");
-                assertEquals(401, bad.status, "Attempt " + (i + 1) + " must fail with 401");
+                assertEquals(401, verifyCode(blade.port(), "brute@example.com", other(rightCode)), "Attempt " + (i + 1) + " must fail with 401");
             }
-            // Attempt 6 with the RIGHT code and with the magic token MUST BOTH fail!
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"email\":\"brute@example.com\",\"code\":\"" + rightCode + "\"}").status);
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"token\":\"" + rightMagic + "\"}").status);
+            assertEquals(401, verifyCode(blade.port(), "brute@example.com", rightCode));
+            assertEquals(200, verifyLink(blade.port(), rightMagic));
+            assertEquals(401, verifyLink(blade.port(), rightMagic));
 
-            // 2. Issuing a new code immediately invalidates the older unused code/link
+            // 2. A new code retires the older code, but the older Magic Link keeps working (and only once)
             assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"replace@example.com\"}").status);
             var oldMail = latestMail(db.jdbc(), "replace@example.com");
             var oldCode = extractCode(oldMail);
             var oldMagic = extractMagicToken(oldMail);
-
             assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"replace@example.com\"}").status);
             var newCode = extractCode(latestMail(db.jdbc(), "replace@example.com"));
 
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"email\":\"replace@example.com\",\"code\":\"" + oldCode + "\"}").status);
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"token\":\"" + oldMagic + "\"}").status);
-            assertEquals(200, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"email\":\"replace@example.com\",\"code\":\"" + newCode + "\"}").status);
+            assertEquals(401, verifyCode(blade.port(), "replace@example.com", oldCode));
+            assertEquals(200, verifyCode(blade.port(), "replace@example.com", newCode));
+            assertEquals(200, verifyLink(blade.port(), oldMagic));
+            assertEquals(401, verifyLink(blade.port(), oldMagic));
 
-            // 3. Expired code and Magic Link (after 11 minutes) are rejected with 401
+            // 3. Killing the newest code with 5 wrong guesses never revives an older code; both links still work once
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"revive@example.com\"}").status);
+            var mail1 = latestMail(db.jdbc(), "revive@example.com");
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"revive@example.com\"}").status);
+            var mail2 = latestMail(db.jdbc(), "revive@example.com");
+            var code1 = extractCode(mail1);
+            var code2 = extractCode(mail2);
+            for (int i = 0; i < 5; i++) {
+                assertEquals(401, verifyCode(blade.port(), "revive@example.com", other(code2)));
+            }
+            assertEquals(401, verifyCode(blade.port(), "revive@example.com", code2));
+            assertEquals(401, verifyCode(blade.port(), "revive@example.com", code1));
+            assertEquals(200, verifyLink(blade.port(), extractMagicToken(mail1)));
+            assertEquals(401, verifyLink(blade.port(), extractMagicToken(mail1)));
+            assertEquals(200, verifyLink(blade.port(), extractMagicToken(mail2)));
+            assertEquals(401, verifyLink(blade.port(), extractMagicToken(mail2)));
+
+            // 4. Expired code and Magic Link (after 11 minutes) are rejected with 401
             assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"expire@example.com\"}").status);
             var expMail = latestMail(db.jdbc(), "expire@example.com");
-            var expCode = extractCode(expMail);
-            var expMagic = extractMagicToken(expMail);
-
             blade.advance(Duration.ofMinutes(11));
+            assertEquals(401, verifyCode(blade.port(), "expire@example.com", extractCode(expMail)));
+            assertEquals(401, verifyLink(blade.port(), extractMagicToken(expMail)));
+        } finally {
+            db.drop();
+        }
+    }
 
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"email\":\"expire@example.com\",\"code\":\"" + expCode + "\"}").status);
-            assertEquals(401, postJson(blade.port(), "/api/blade/login/email/verify",
-                    "{\"token\":\"" + expMagic + "\"}").status);
+    @Test
+    void tenWrongCodesPerAddressPerHourRefuseEveryCodeButNotTheMagicLink() throws Exception {
+        var db = Server.make(SCHEMA).withoutAutoAdmin();
+        try (var blade = db.run(new App())) {
+            startOfHour(blade, db.jdbc());
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"target@example.com\"}").status);
+            var first = extractCode(latestMail(db.jdbc(), "target@example.com"));
+            for (int i = 0; i < 5; i++) assertEquals(401, verifyCode(blade.port(), "target@example.com", other(first)));
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"target@example.com\"}").status);
+            var second = extractCode(latestMail(db.jdbc(), "target@example.com"));
+            for (int i = 0; i < 5; i++) assertEquals(401, verifyCode(blade.port(), "target@example.com", other(second)));
+
+            // 11th: a fresh, right code is still refused for this address within the hour
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"target@example.com\"}").status);
+            var mail = latestMail(db.jdbc(), "target@example.com");
+            var refused = postJson(blade.port(), "/api/blade/login/email/verify",
+                    "{\"email\":\"target@example.com\",\"code\":\"" + extractCode(mail) + "\"}");
+            assertEquals(429, refused.status, refused.body());
+            assertEquals("rate_limited", TestSupport.Json.asString(refused.jsonObject().get("code")));
+
+            // Another address is unaffected, and the real owner still signs in with the Magic Link
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"bystander@example.com\"}").status);
+            assertEquals(200, verifyCode(blade.port(), "bystander@example.com", extractCode(latestMail(db.jdbc(), "bystander@example.com"))));
+            assertEquals(200, verifyLink(blade.port(), extractMagicToken(mail)));
+
+            // A successful sign-in clears the count: codes work again
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"target@example.com\"}").status);
+            assertEquals(200, verifyCode(blade.port(), "target@example.com", extractCode(latestMail(db.jdbc(), "target@example.com"))));
         } finally {
             db.drop();
         }
@@ -240,11 +298,13 @@ class EmailLoginTest {
             assertEquals(400, disposable.status, disposable.body());
             assertEquals("email", TestSupport.Json.asString(disposable.jsonObject().get("field")));
 
-            // High-frequency code requests to the same email trigger 429
+            // One address gets at most 5 codes an hour: the 6th, half an hour later, is still refused
+            startOfHour(blade, db.jdbc());
             for (int i = 0; i < 5; i++) {
                 var ok = postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"flood@example.com\"}");
                 assertEquals(200, ok.status, "Request " + (i + 1) + " should succeed: " + ok.body());
             }
+            blade.advance(Duration.ofMinutes(30));
             var limited = postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"flood@example.com\"}");
             assertEquals(429, limited.status, limited.body());
             assertEquals("rate_limited", TestSupport.Json.asString(limited.jsonObject().get("code")));

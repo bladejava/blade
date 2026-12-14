@@ -39,8 +39,11 @@ public final class Users {
     public static final Limit GUESTS = Limit.parse("10/hour");
     public static final Limit SIGNUP_LIMIT = Limit.parse("10/hour");
     public static final Limit LOGIN_LIMIT = Limit.parse("60/minute");
-    public static final Limit EMAIL_CODE_ADDRESS_LIMIT = Limit.parse("5/minute");
+    public static final Limit EMAIL_CODE_ADDRESS_LIMIT = Limit.parse("5/hour");
     public static final int MAX_EMAIL_CODE_ATTEMPTS = 5;
+    /** Wrong 6-digit codes for one address within the hour; past it only Magic Links sign in, so guessing cannot lock out the owner. */
+    private static final int MAX_EMAIL_CODE_FAILURES = 10;
+    private static final String EMAIL_CODE = "blade/login/email/code";
     /** Of one address for one account. Other addresses only wait longer, so nobody can lock out somebody else. */
     private static final Limit ACCOUNT_LIMIT = Limit.parse("60/hour");
     private static final String ACCOUNT = "blade/login/account";
@@ -323,7 +326,7 @@ public final class Users {
         RateLimiter.take(EMAIL_CODE_ADDRESS_LIMIT, "blade/login/email/address", Optional.empty(), hash(cleanEmail(rawEmail)));
     }
 
-    /** Creates a single-use 6-digit OTP + Magic Link row (invalidating older unused codes for this email). */
+    /** Creates a single-use 6-digit OTP + Magic Link row. Only the newest row's code counts; older Magic Links stay valid until used or expired. */
     public static EmailCodeIssued issueEmailCode(String rawEmail, Optional<String> name, Optional<String> invite,
                                                  boolean online, String signupMode, List<String> blockedEmailDomains) {
         var email = normalizeEmail(rawEmail);
@@ -335,7 +338,6 @@ public final class Users {
             boolean makeAdmin = isFirstHere(online);
             if (!makeAdmin) checkInviteAvailable(signupMode, invite);
         }
-        Sql.run("update blade_email_code set used_at = now() where email = ? and used_at is null", email);
         var code = Crypto.randomDigits(6);
         var linkToken = Crypto.randomToken(32);
         var cleanName = name.map(String::strip).filter(s -> !s.isEmpty());
@@ -360,8 +362,8 @@ public final class Users {
             var token = rawToken.get().strip();
             var matched = Sql.list(EmailLinkRow.class, """
                     update blade_email_code set used_at = now()
-                    where link_hash = ? and used_at is null and expires_at > now() and attempts < ?
-                    returning id, email, name, invite""", emailLinkHash(token), MAX_EMAIL_CODE_ATTEMPTS).stream().findFirst();
+                    where link_hash = ? and used_at is null and expires_at > now()
+                    returning id, email, name, invite""", emailLinkHash(token)).stream().findFirst();
             if (matched.isEmpty()) {
                 return new EmailVerifyOutcome.Rejected("Invalid or expired sign-in link");
             }
@@ -369,6 +371,7 @@ public final class Users {
             if (row.invite.isPresent()) {
                 Sql.run("update blade_email_code set invite = null where id = ?", row.id);
             }
+            Sql.run("delete from blade_limit where action = ? and who = ?", EMAIL_CODE, hash(row.email));
             var signedIn = completeEmailLogin(row.email, row.name, row.invite, currentGuest, online, signupMode,
                     twoFactorPolicy, blockedEmailDomains, crypto, onSignUp);
             return new EmailVerifyOutcome.Accepted(signedIn);
@@ -379,26 +382,28 @@ public final class Users {
         }
         var email = normalizeEmail(rawEmail.get());
         var code = rawCode.get().strip();
+        var wrong = hash(email);
+        int failures = Sql.list(Integer.class, "select count from blade_limit where action = ? and who = ? and since = date_trunc('hour', now())",
+                EMAIL_CODE, wrong).stream().findFirst().orElse(0);
+        if (failures >= MAX_EMAIL_CODE_FAILURES) {
+            throw new Limit.Reached("Too many wrong codes for this email. Use the sign-in link in the email, or try again later.");
+        }
+        // Only the newest row of the address can match, so retiring or exhausting it never brings back an older code.
         var active = Sql.list(EmailCodeRow.class, """
                 select id, email, code_hash, name, invite, attempts
                 from blade_email_code
-                where email = ? and used_at is null and expires_at > now()
-                order by id desc limit 1
+                where id = (select max(id) from blade_email_code where email = ?) and used_at is null and expires_at > now()
                 for update""", email).stream().findFirst();
-        if (active.isEmpty()) {
+        if (active.isEmpty() || active.get().attempts >= MAX_EMAIL_CODE_ATTEMPTS
+                || !Crypto.same(active.get().codeHash, emailCodeHash(email, code))) {
+            // Counts the code only: its Magic Link stays valid.
+            active.ifPresent(row -> Sql.run("update blade_email_code set attempts = attempts + 1 where id = ?", row.id));
+            Sql.run("""
+                    insert into blade_limit(action, who, since, count) values(?, ?, date_trunc('hour', now()), 1)
+                    on conflict (action, who, since) do update set count = blade_limit.count + 1""", EMAIL_CODE, wrong);
             return new EmailVerifyOutcome.Rejected("Invalid or expired verification code");
         }
         var row = active.get();
-        boolean matches = row.attempts < MAX_EMAIL_CODE_ATTEMPTS && Crypto.same(row.codeHash, emailCodeHash(email, code));
-        if (!matches) {
-            int nextAttempts = row.attempts + 1;
-            if (nextAttempts >= MAX_EMAIL_CODE_ATTEMPTS) {
-                Sql.run("update blade_email_code set attempts = ?, used_at = now(), invite = null where id = ?", nextAttempts, row.id);
-            } else {
-                Sql.run("update blade_email_code set attempts = ? where id = ?", nextAttempts, row.id);
-            }
-            return new EmailVerifyOutcome.Rejected("Invalid or expired verification code");
-        }
         int consumed = Sql.run("""
                 update blade_email_code set used_at = now(), invite = null
                 where id = ? and used_at is null and expires_at > now() and attempts < ?""",
@@ -406,6 +411,7 @@ public final class Users {
         if (consumed != 1) {
             return new EmailVerifyOutcome.Rejected("Invalid or expired verification code");
         }
+        Sql.run("delete from blade_limit where action = ? and who = ?", EMAIL_CODE, wrong);
         var signedIn = completeEmailLogin(row.email, row.name, row.invite, currentGuest, online, signupMode,
                 twoFactorPolicy, blockedEmailDomains, crypto, onSignUp);
         return new EmailVerifyOutcome.Accepted(signedIn);

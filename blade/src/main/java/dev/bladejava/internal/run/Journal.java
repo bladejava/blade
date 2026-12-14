@@ -146,11 +146,12 @@ public final class Journal {
     private static final String KEEP = """
             with mine as (select id from blade_job where id = ? and claim = ? and state = 'WORKING' for share)""";
 
-    private static final String LEAVE = """
-            with mine as (
-                update blade_job set owner = null, state = ?, reason = ?, result = ?, wake_at = ?, asked = ?, asked_role = ?, unset_setting = ?, hears = ?, cure = ?, task = ?, not_before = ?,
-                    position = ?, tried = tried || ?::text[], alert_at = now() + ?::interval, ended_at = case when ? then now() end
-                where id = ? and claim = ? and state = 'WORKING' returning id)""";
+    private static final String STANDING = """
+            update blade_job set owner = null, state = ?, reason = ?, result = ?, wake_at = ?, asked = ?, asked_role = ?, unset_setting = ?, hears = ?, cure = ?, task = ?, not_before = ?,
+                position = ?, tried = tried || ?::text[], alert_at = now() + ?::interval, ended_at = case when ? then now() end
+            where id = ? and claim = ? and state = 'WORKING'""";
+
+    private static final String LEAVE = "with mine as (" + STANDING + " returning id)";
 
     private final UUID server;
     private final String build;
@@ -213,6 +214,18 @@ public final class Journal {
         return Sql.run("""
                 delete from blade_step using blade_job j where job = j.id and position = ? and j.id = ? and j.claim = ? and j.state = 'WORKING'""",
                 position, work.id, work.claim) == 1;
+    }
+
+    /** Leaves a job that this server holds but can no longer run, without its unsaved steps. False when it is not ours here any more. */
+    public boolean abandon(Work work, Standing standing) {
+        var values = new ArrayList<>(values(Optional.of(standing)));
+        values.addAll(List.of(work.id, work.claim, server));
+        return Sql.run(STANDING + " and owner = ?", values.toArray()) == 1;
+    }
+
+    /** Jobs that the database says this server runs. */
+    public List<Work> held() {
+        return Sql.list(Work.class, "select id, claim, action, key, caller, input, request from blade_job where owner = ? and state = 'WORKING'", server);
     }
 
     /** Lets go of a job in the middle, so that another server goes on at once. */
