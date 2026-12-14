@@ -639,6 +639,10 @@ public final class Execution implements JobRecorder {
         } catch (Problem e) {
             return record(Optional.empty(), step.ended(StepState.PROBLEM, Problems.record(e)));
         } catch (Throwable e) {
+            if (e instanceof LlmClient.StreamException se && (se.inputTokens() > 0 || se.outputTokens() > 0)) {
+                Think.recordModelCall(database, work.id(), step.position(), work.user(),
+                        new LlmClient.Result("", List.of(), se.model(), se.inputTokens(), se.outputTokens(), se.durationMs()));
+            }
             if (work.id() != 0) jobs.events().retry(work.id());
             return tryLater(step.tried(step.tries() + 1), "think", e);
         } finally {

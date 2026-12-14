@@ -322,12 +322,15 @@ class EmailLoginTest {
     }
 
     @Test
-    void emailLoginEnforcesTotpTwoFactorAndMarksExistingUserVerified() throws Exception {
+    void emailLoginEnforcesTotpTwoFactorForVerifiedAccounts() throws Exception {
         var db = Server.make(SCHEMA).withoutAutoAdmin();
         try (var blade = db.run(new App())) {
-            // Sign up with password (unverified initially) and enable TOTP 2FA
-            var signup = postJson(blade.port(), "/api/blade/signup",
-                    "{\"name\":\"Bob\",\"email\":\"bob@example.com\",\"password\":\"super-secret-pw1\"}");
+            // Sign up via verified email login, then enable TOTP 2FA
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email",
+                    "{\"email\":\"bob@example.com\",\"name\":\"Bob\"}").status);
+            var signupOtp = extractCode(latestMail(db.jdbc(), "bob@example.com"));
+            var signup = postJson(blade.port(), "/api/blade/login/email/verify",
+                    "{\"email\":\"bob@example.com\",\"code\":\"" + signupOtp + "\"}");
             assertEquals(200, signup.status, signup.body());
             var cookie = signup.header("set-cookie").split(";", 2)[0];
 
@@ -341,7 +344,7 @@ class EmailLoginTest {
             // Advance 35s so next TOTP step is fresh
             blade.advance(Duration.ofSeconds(35));
 
-            // Request & verify email code for Bob -> must return requires2fa=true and pending session
+            // Request & verify email code for verified Bob -> must return requires2fa=true and pending session
             assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"bob@example.com\"}").status);
             var emailOtp = extractCode(latestMail(db.jdbc(), "bob@example.com"));
             var emailRes = postJson(blade.port(), "/api/blade/login/email/verify",
@@ -369,6 +372,51 @@ class EmailLoginTest {
                 assertTrue(rs.getBoolean(1));
                 assertNotNull(rs.getTimestamp(2));
             }
+        } finally {
+            db.drop();
+        }
+    }
+
+    @Test
+    void preRegisteredUnverifiedAccountCredentialsAreWipedOnFirstEmailVerification() throws Exception {
+        var db = Server.make(SCHEMA).withoutAutoAdmin();
+        try (var blade = db.run(new App())) {
+            // 1. Attacker pre-registers victim@example.com with a password, creates an API token, and enrolls TOTP 2FA
+            var signup = postJson(blade.port(), "/api/blade/signup",
+                    "{\"name\":\"Squatter\",\"email\":\"victim@example.com\",\"password\":\"attacker-pass-123\"}");
+            assertEquals(200, signup.status, signup.body());
+            var attackerCookie = signup.header("set-cookie").split(";", 2)[0];
+            var attackerSessionToken = TestSupport.Json.asString(signup.jsonObject().get("token"));
+
+            var tokenRes = postJson(blade.port(), attackerCookie, "/api/blade/createToken", "{\"name\":\"backdoor\"}");
+            assertEquals(200, tokenRes.status, tokenRes.body());
+            var attackerApiToken = TestSupport.Json.asString(tokenRes.jsonObject().get("token"));
+
+            var setup2fa = postJson(blade.port(), attackerCookie, "/api/blade/setup2fa", "{}");
+            assertEquals(200, setup2fa.status, setup2fa.body());
+            var attackerTotp = TestSupport.Json.asString(setup2fa.jsonObject().get("secret"));
+            var enable2fa = postJson(blade.port(), attackerCookie, "/api/blade/enable2fa",
+                    "{\"code\":\"" + Totp.codeAt(attackerTotp, Instant.now()) + "\"}");
+            assertEquals(200, enable2fa.status, enable2fa.body());
+
+            // 2. Real owner proves inbox ownership via email OTP
+            assertEquals(200, postJson(blade.port(), "/api/blade/login/email", "{\"email\":\"victim@example.com\"}").status);
+            var victimOtp = extractCode(latestMail(db.jdbc(), "victim@example.com"));
+            var victimLogin = postJson(blade.port(), "/api/blade/login/email/verify",
+                    "{\"email\":\"victim@example.com\",\"code\":\"" + victimOtp + "\"}");
+            assertEquals(200, victimLogin.status, victimLogin.body());
+            // Attacker's TOTP must NOT lock out the real email owner
+            assertFalse(Boolean.TRUE.equals(victimLogin.jsonObject().get("requires2fa")));
+            assertEquals(false, victimLogin.jsonObject().get("totpEnabled"));
+            var victimToken = TestSupport.Json.asString(victimLogin.jsonObject().get("token"));
+            assertEquals(200, getWithBearer(blade.port(), victimToken, "/api/app/whoami").status);
+
+            // 3. Every credential created by the pre-registration attacker is now dead
+            assertEquals(401, getWithBearer(blade.port(), attackerSessionToken, "/api/app/whoami").status);
+            assertEquals(401, getWithBearer(blade.port(), attackerApiToken, "/api/app/whoami").status);
+            var attackerPwLogin = postJson(blade.port(), "/api/blade/login",
+                    "{\"email\":\"victim@example.com\",\"password\":\"attacker-pass-123\"}");
+            assertEquals(401, attackerPwLogin.status, attackerPwLogin.body());
         } finally {
             db.drop();
         }

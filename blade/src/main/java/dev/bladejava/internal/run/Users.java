@@ -102,11 +102,16 @@ public final class Users {
     }
 
     private record UserRow(long id, String name, Optional<String> email, Optional<String> passwordHash, boolean admin,
-                           boolean guest, boolean blocked, List<String> roles, Optional<String> totpSecret,
+                           boolean guest, boolean emailVerified, boolean blocked, List<String> roles, Optional<String> totpSecret,
                            boolean totpEnabled, Optional<Long> totpLastStep, int totpFailures,
                            Optional<Instant> totpLockedUntil, Instant createdAt) {
         public User user() {
             return Bridge.newUser(id, name, email.orElse(""), admin, guest, roles == null ? Set.of() : Set.copyOf(roles));
+        }
+
+        UserRow withClearedUnverifiedCredentials() {
+            return new UserRow(id, name, email, Optional.empty(), admin, guest, true, blocked, roles,
+                    Optional.empty(), false, Optional.empty(), 0, Optional.empty(), createdAt);
         }
     }
 
@@ -414,7 +419,24 @@ public final class Users {
         if (existing.isPresent()) {
             var row = existing.get();
             if (row.blocked) throw Problem.forbidden("This account has been blocked");
-            Sql.run("update blade_user set email_verified = true, email_verified_at = coalesce(email_verified_at, now()) where id = ?", row.id);
+            if (!row.emailVerified) {
+                // Wipe any credentials created before email ownership was proven to prevent pre-registration takeover.
+                Sql.run("""
+                        update blade_user set email_verified = true, email_verified_at = now(),
+                               password_hash = null, totp_secret = null, totp_enabled = false,
+                               totp_last_step = null, totp_failures = 0, totp_locked_until = null
+                        where id = ?""", row.id);
+                Sql.run("delete from blade_session where person = ?", row.id);
+                Sql.run("delete from blade_token where person = ?", row.id);
+                Sql.run("delete from blade_oauth_token where person = ?", row.id);
+                Sql.run("delete from blade_oauth_code where person = ?", row.id);
+                Sql.run("delete from blade_recovery_code where person = ?", row.id);
+                Sql.run("delete from blade_link where person = ? and kind = 'reset'", row.id);
+                Sql.run("delete from blade_login where user_id = ? and login = 'password'", row.id);
+                row = row.withClearedUnverifiedCredentials();
+            } else {
+                Sql.run("update blade_user set email_verified_at = coalesce(email_verified_at, now()) where id = ?", row.id);
+            }
             Sql.run("insert into blade_login(user_id, login, login_id) values(?, 'email', ?) on conflict do nothing", row.id, email);
             return completeLogin(row, Optional.empty(), crypto, twoFactorPolicy);
         }
@@ -877,14 +899,14 @@ public final class Users {
 
     private static Optional<UserRow> findUserByEmail(String email) {
         return Sql.list(UserRow.class, """
-                select id, name, email, password_hash, admin, guest, blocked, roles, totp_secret, totp_enabled,
+                select id, name, email, password_hash, admin, guest, email_verified, blocked, roles, totp_secret, totp_enabled,
                        totp_last_step, totp_failures, totp_locked_until, created_at
                 from blade_user where lower(email) = ? and not guest""", email).stream().findFirst();
     }
 
     private static Optional<UserRow> findUserById(long id) {
         return Sql.list(UserRow.class, """
-                select id, name, email, password_hash, admin, guest, blocked, roles, totp_secret, totp_enabled,
+                select id, name, email, password_hash, admin, guest, email_verified, blocked, roles, totp_secret, totp_enabled,
                        totp_last_step, totp_failures, totp_locked_until, created_at
                 from blade_user where id = ?""", id).stream().findFirst();
     }

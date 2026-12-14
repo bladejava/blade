@@ -1,7 +1,6 @@
 package dev.bladejava.internal.model;
 
 import dev.bladejava.Problem;
-import dev.bladejava.internal.data.Rules;
 
 import java.io.Serializable;
 import java.lang.invoke.SerializedLambda;

@@ -4,11 +4,26 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      maven-dependencies:
+        patterns:
+          - "*"
   - package-ecosystem: npm
     directory: /template/web
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      web-dependencies:
+        patterns:
+          - "*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -235,8 +235,12 @@ public final class Http {
                     reply = Reply.error(503, "The server is stopping");
                 } else {
                     try {
-                        checkHost(exchange);
-                        reply = route(exchange);
+                        if (method.equals("GET") && rawPath.equals("/health")) {
+                            reply = blade.isHealthy() ? Reply.empty(200) : Reply.error(503, "The database does not answer");
+                        } else {
+                            checkHost(exchange);
+                            reply = route(exchange);
+                        }
                     } catch (Refused e) {
                         reply = e.reply;
                     } catch (IOException e) {
@@ -1002,12 +1006,20 @@ public final class Http {
                 var candidate = firstIp(exchange.getRequestHeaders().getFirst(blade.ipHeader.get()));
                 if (!candidate.isEmpty()) return candidate;
             }
-            var xff = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
-            if (xff != null && !xff.isBlank()) {
-                var parts = xff.split(",");
-                int idx = Math.max(0, parts.length - blade.proxies);
-                var candidate = cleanIp(parts[idx]);
-                if (!candidate.isEmpty()) return candidate;
+            var xffHeaders = exchange.getRequestHeaders().get("X-Forwarded-For");
+            if (xffHeaders != null && !xffHeaders.isEmpty()) {
+                var parts = new ArrayList<String>();
+                for (var header : xffHeaders) {
+                    if (header == null || header.isBlank()) continue;
+                    for (var part : header.split(",")) {
+                        var cleaned = cleanIp(part);
+                        if (!cleaned.isEmpty()) parts.add(cleaned);
+                    }
+                }
+                if (!parts.isEmpty()) {
+                    int idx = Math.max(0, parts.size() - blade.proxies);
+                    return parts.get(idx);
+                }
             }
         }
         return exchange.getRemoteAddress().getAddress().getHostAddress();

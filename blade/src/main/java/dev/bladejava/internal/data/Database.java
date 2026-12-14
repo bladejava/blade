@@ -10,7 +10,6 @@ import dev.bladejava.User;
 import dev.bladejava.internal.model.Call;
 import dev.bladejava.internal.model.Logs;
 import dev.bladejava.internal.model.Telemetry;
-import dev.bladejava.internal.run.Loop;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
