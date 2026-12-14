@@ -24,10 +24,11 @@ class Profile {
 
 Blade includes built-in email OTP and Magic Link sign-in with no extra code:
 
-1. Call `auth.requestEmailCode({ email, name?, invite? })` (`POST /api/blade/login/email`). Blade rate-limits by IP and by email address, creates a 6-digit code and a high-entropy one-time Magic Link valid for 10 minutes, invalidates older unused codes for that email, and queues the email in `blade_mail`.
+1. Call `auth.requestEmailCode({ email, name?, invite? })` (`POST /api/blade/login/email`). Blade rate-limits by IP and to 5 requests per hour per email address, creates a 6-digit code and a high-entropy one-time Magic Link valid for 10 minutes, and queues the email in `blade_mail`. Only the newest code counts; older unused Magic Links keep working until used or expired, so nobody can lock a user out by requesting codes.
 2. Call `auth.verifyEmailCode({ email, code })` or `auth.verifyEmailCode({ token })` (`POST /api/blade/login/email/verify`).
    - There is no GET endpoint that consumes a Magic Link token, so email security scanners cannot pre-consume one-time links.
-   - Five wrong 6-digit code guesses immediately invalidate the code.
+   - Five wrong 6-digit code guesses invalidate the code, but not its Magic Link.
+   - After 10 wrong codes for one address within the hour, every code for that address is refused with 429 `rate_limited`; the Magic Link still signs in, and a successful sign-in clears the count.
    - New emails automatically create a verified passwordless account and run `OnSignUp` in the same transaction; existing accounts sign in and mark their email verified.
    - Accounts with TOTP 2FA enabled receive `requires2fa: true` and finish through `/api/blade/login/2fa`.
 
@@ -79,7 +80,7 @@ With [mail](mail.md) set up, users can sign in directly with an email code or Ma
 ## Limits
 
 - Passwords have at least 10 characters and are stored with PBKDF2-HMAC-SHA256, 600,000 rounds.
-- Email 6-digit codes and Magic Links expire after 10 minutes, work once, and invalidate after 5 failed code guesses.
+- Email 6-digit codes and Magic Links expire after 10 minutes and work once. A code dies after 5 wrong guesses, and an address takes no codes after 10 wrong ones in an hour; its Magic Links still work. One address gets at most 5 emails an hour.
 - A session ends after 30 days without use. A new password ends all other sessions.
 - Too many attempts from one IP address are refused. Too many wrong passwords for one account only get slower, so nobody can lock out somebody else.
 - Accounts are never joined by address across external providers: a Google account and a password account with the same address are two. A signed-in user can add a second way to sign in.
