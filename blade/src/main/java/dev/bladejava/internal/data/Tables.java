@@ -120,12 +120,24 @@ public final class Tables {
                     create table if not exists blade_email_code(id bigint generated always as identity primary key, email text not null, code_hash text not null, link_hash text not null unique, name text, invite text, attempts int not null default 0, expires_at timestamptz not null, used_at timestamptz, created_at timestamptz not null default now());
                     create index if not exists blade_email_code_email_idx on blade_email_code(email) where used_at is null;
                     create index if not exists blade_email_code_expires_at_idx on blade_email_code(expires_at)""");
+            if (one("select (to_regclass('blade_file_usage') is null)::text").equals("true")) {
+                Database.execute(connection, fileUsage());
+                Database.execute(connection, "insert into blade_file_usage(owner, bytes) select owner, sum(size) from blade_file group by owner");
+            }
         }
         var made = new HashMap<String, String>();
         try (var statement = connection.createStatement(); var rows = statement.executeQuery("select name, sql from blade_change")) {
             while (rows.next()) made.put(rows.getString(1), rows.getString(2));
         }
         return made;
+    }
+
+    /** The part of tables.sql that counts the bytes of each owner, for a database made before it. */
+    private static String fileUsage() {
+        var all = ownTables();
+        var end = "execute function blade_file_usage();";
+        int start = all.indexOf("create table blade_file_usage");
+        return all.substring(start, all.indexOf(end, start) + end.length());
     }
 
     /** Refuses starting a different Blade program on a schema that already belongs to another program. */

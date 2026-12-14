@@ -79,7 +79,7 @@ With [mail](mail.md) set up, users can sign in directly with an email code or Ma
 
 ## Limits
 
-- Passwords have at least 10 characters and are stored with PBKDF2-HMAC-SHA256, 600,000 rounds.
+- Passwords have at least 10 characters and are stored with PBKDF2-HMAC-SHA256, 600,000 rounds. One fewer than the processors is hashed at a time, so the server keeps answering; others wait up to 10 seconds, then get 429.
 - Email 6-digit codes and Magic Links expire after 10 minutes and work once. A code dies after 5 wrong guesses, and an address takes no codes after 10 wrong ones in an hour; its Magic Links still work. One address gets at most 5 emails an hour.
 - A session ends after 30 days without use. A new password ends all other sessions.
 - Too many attempts from one IP address are refused. Too many wrong passwords for one account only get slower, so nobody can lock out somebody else.

@@ -27,6 +27,11 @@ import java.util.Set;
 public record Action(String name, String about, Who who, String role, boolean write, Route route, Optional<Cron> at, Optional<Limit> limit,
               Object target, Method method, Types.Fields fields, Types.Fields nonPathFields, Types.Kind result, boolean inPerson) {
     private static final Set<Class<?>> GIVEN = Set.of(Job.class, User.class, Request.class);
+
+    /** A target of Blade's own actions with slow work, such as PBKDF2, that runs before the write transaction and holds no connection. */
+    public interface BeforeWrite {
+        <T> T around(Action action, Object[] arguments, java.util.concurrent.Callable<T> write) throws Exception;
+    }
     private static final int MAX_TOOL_NAME = 64; // of the model providers
 
     /** Fails when the method cannot be an action, so a mistake stops startup and not a later call. */
