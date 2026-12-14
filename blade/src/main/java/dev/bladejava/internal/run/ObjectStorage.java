@@ -1,5 +1,7 @@
 package dev.bladejava.internal.run;
 
+import dev.bladejava.Problem;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -108,16 +110,30 @@ public final class ObjectStorage {
         }
     }
 
-    /** Downloads raw bytes from the bucket using a SigV4-signed path-style GET request. */
+    /**
+     * Downloads raw bytes from the bucket using a SigV4-signed path-style GET request. A presigned upload may be up to 5 GB,
+     * so an object larger than {@link FilesStore#MAX_FILE_BYTES} is refused instead of read into memory.
+     */
     public byte[] get(String key) {
         var cfg = requireConfig();
         var request = buildSignedRequest(cfg, "GET", key, Optional.empty(), null, clock.instant());
-        var response = send(request, "GET", key);
-        if (response.statusCode() == 404) throw new NotFound(key);
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IllegalStateException("Object storage GET failed (HTTP " + response.statusCode() + ") for key '" + key + "'");
+        var response = send(request, "GET", key, HttpResponse.BodyHandlers.ofInputStream());
+        try (var body = response.body()) {
+            if (response.statusCode() == 404) throw new NotFound(key);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("Object storage GET failed (HTTP " + response.statusCode() + ") for key '" + key + "'");
+            }
+            if (response.headers().firstValueAsLong("Content-Length").orElse(0) > FilesStore.MAX_FILE_BYTES) throw tooLarge();
+            var bytes = body.readNBytes(FilesStore.MAX_FILE_BYTES + 1);
+            if (bytes.length > FilesStore.MAX_FILE_BYTES) throw tooLarge();
+            return bytes;
+        } catch (IOException e) {
+            throw new IllegalStateException("Object storage GET failed for key '" + key + "': " + e.getMessage(), e);
         }
-        return response.body();
+    }
+
+    private static Problem tooLarge() {
+        return new Problem("This file is larger than 25 MB, so it is not read into memory. Hand out its url instead.");
     }
 
     /** Deletes an object from the bucket using a SigV4-signed path-style DELETE request (404 treated as idempotent success). */
@@ -337,8 +353,12 @@ public final class ObjectStorage {
     }
 
     private HttpResponse<byte[]> send(HttpRequest request, String method, String key) {
+        return send(request, method, key, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private <T> HttpResponse<T> send(HttpRequest request, String method, String key, HttpResponse.BodyHandler<T> handler) {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            return http.send(request, handler);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Object storage " + method + " interrupted for key '" + key + "'", e);

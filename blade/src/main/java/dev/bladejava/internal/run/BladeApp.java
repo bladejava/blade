@@ -162,7 +162,9 @@ public final class BladeApp {
         roles = Set.copyOf(rules.roles());
         version = rules.build();
         telemetry = Telemetry.create(config.otlpEndpoint, name, version);
-        database = new Database(config.database);
+        database = new Database(config.database,
+                Jobs.parseLimit(config.env(), "BLADE_DB_CONNECTIONS", Database.CONNECTIONS, 1, Database.MAX_CONNECTIONS),
+                Jobs.parseLimit(config.env(), "BLADE_DB_STATEMENT_SECONDS", Database.STATEMENT_SECONDS, 0, 86_400));
         var allSettingTypes = new LinkedHashSet<Class<?>>(program.settingTypes());
         allSettingTypes.addAll(rules.settingTypes());
         settings = new SettingsStore(database, crypto, config.online, allSettingTypes, program.providedSettings(), config.env, mistakes);
@@ -544,7 +546,9 @@ public final class BladeApp {
         if (action.isJob()) return ScopedValue.where(Uploads.STORE, files).where(Uploads.CALLER, call.user())
                 .call(() -> jobs.start(action, call, all));
         if (action.write()) return ScopedValue.where(Uploads.STORE, files).where(Uploads.CALLER, call.user())
-                .call(() -> jobs.write(action, call, all));
+                .call(() -> action.target() instanceof Action.BeforeWrite before
+                        ? before.around(action, arguments, () -> jobs.write(action, call, all))
+                        : jobs.write(action, call, all));
         if (action.returnsResponse()) {
             var response = readResponse(action, arguments, all);
             if (test && action.who() == Who.USER && action.role().isEmpty()) askStrangerResponse(action, arguments, response, call.user().orElseThrow(), all);

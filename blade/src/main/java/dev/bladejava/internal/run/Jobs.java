@@ -43,6 +43,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 /** Starts jobs, shows them and takes people's answers. The server's loop goes on with those that wait. */
 public final class Jobs {
@@ -202,6 +203,11 @@ public final class Jobs {
 
     public int running() {
         return running.size();
+    }
+
+    /** Jobs with a record that run here. One that is just being recorded the first time is not among them yet. */
+    public Set<Long> runningIds() {
+        return running.stream().map(Execution::id).filter(id -> id != 0).collect(Collectors.toSet());
     }
 
     public boolean isRunning(Thread thread) {

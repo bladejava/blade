@@ -506,4 +506,44 @@ class DbTest {
                     rows.toString());
         }
     }
+
+    static class Slow {
+        @Read(EVERYONE)
+        int sleep(double seconds) {
+            return Db.one(Integer.class, "select 1 from pg_sleep(?)", seconds);
+        }
+    }
+
+    @Test
+    void aStatementThatTakesTooLongEndsAndItsConnectionServesTheNext() throws Exception {
+        try (var blade = Server.make().env(Map.of("BLADE_DB_STATEMENT_SECONDS", "1", "BLADE_DB_CONNECTIONS", "1")).startAndDrop(new Slow())) {
+            long start = System.nanoTime();
+            var slow = TestSupport.get(blade.port(), "/api/slow/sleep?seconds=60");
+            assertTrue(slow.status >= 500, slow.status + " " + slow.body());
+            assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 10, "it waited for the sleep");
+            assertEquals("1", TestSupport.get(blade.port(), "/api/slow/sleep?seconds=0").body());
+        }
+    }
+
+    @Test
+    void bladeDbConnectionsSizesThePoolAndAWrongOneStopsStartup() throws Exception {
+        try (var blade = Server.make().env(Map.of("BLADE_DB_CONNECTIONS", "1")).startAndDrop(new Slow());
+                var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            long start = System.nanoTime();
+            var calls = java.util.stream.IntStream.range(0, 2)
+                    .mapToObj(_ -> pool.submit(() -> TestSupport.get(blade.port(), "/api/slow/sleep?seconds=1").body())).toList();
+            for (var call : calls) assertEquals("1", call.get());
+            assertTrue(Duration.ofNanos(System.nanoTime() - start).toMillis() >= 2000, "two sleeps took turns on one connection");
+        }
+        for (var bad : List.of("0", "-1", "abc", "1001")) {
+            var e = assertThrows(IllegalStateException.class,
+                    () -> Server.make().env(Map.of("BLADE_DB_CONNECTIONS", bad)).startAndDrop(new Slow()).close());
+            assertTrue(e.getMessage().contains("BLADE_DB_CONNECTIONS"), e.getMessage());
+        }
+        for (var bad : List.of("-1", "1.5")) {
+            var e = assertThrows(IllegalStateException.class,
+                    () -> Server.make().env(Map.of("BLADE_DB_STATEMENT_SECONDS", bad)).startAndDrop(new Slow()).close());
+            assertTrue(e.getMessage().contains("BLADE_DB_STATEMENT_SECONDS"), e.getMessage());
+        }
+    }
 }
