@@ -536,9 +536,21 @@ public final class OAuthServer {
                 || host.toLowerCase(Locale.ROOT).endsWith(".internal")) {
             throw new Problem("Client ID Metadata Document URL must point to a public address");
         }
+        requirePublicHost(host);
+        return uri;
+    }
+
+    /** Looks up a CIMD host. Tests swap it to play a DNS server that rebinds. */
+    public interface Resolver {
+        InetAddress[] lookup(String host) throws UnknownHostException;
+    }
+
+    public static volatile Resolver resolver = InetAddress::getAllByName;
+
+    private static void requirePublicHost(String host) {
         InetAddress[] addresses;
         try {
-            addresses = InetAddress.getAllByName(host);
+            addresses = resolver.lookup(host);
         } catch (UnknownHostException e) {
             throw new Problem("Could not resolve host for client_id URL");
         }
@@ -550,7 +562,6 @@ public final class OAuthServer {
                 throw new Problem("Client ID Metadata Document URL must resolve only to public IP addresses");
             }
         }
-        return uri;
     }
 
     public static boolean isPublicAddress(InetAddress addr) {
@@ -611,7 +622,10 @@ public final class OAuthServer {
     }
 
     private byte[] fetchMetadataDocument(URI uri) {
-        // Re-check resolved IP right before opening the socket and never follow redirects (prevents redirect SSRF).
+        // The host may answer a public address for validation and a private one now (DNS rebinding), so look it up again.
+        // HttpClient's own lookup a moment later reads the JVM DNS cache this lookup just filled. Redirects are never followed.
+        // shortcut: with networkaddress.cache.ttl=0 HttpClient looks up once more unchecked; pin the socket to the checked address if Blade must support that.
+        requirePublicHost(uri.getHost());
         var req = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")

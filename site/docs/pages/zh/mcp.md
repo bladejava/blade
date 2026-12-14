@@ -11,7 +11,7 @@
 Blade 内置面向 `/mcp` 的标准 OAuth 2.1 授权服务器（基于 Nimbus `oauth2-oidc-sdk`）：
 
 - 发现文档：`/.well-known/oauth-protected-resource`（含 `/.well-known/oauth-protected-resource/mcp`）与 `/.well-known/oauth-authorization-server`。
-- 支持动态客户端注册（`POST /oauth/register`）与 Client ID Metadata Documents（仅允许公网 HTTPS，上限 64 KB）。
+- 支持动态客户端注册（`POST /oauth/register`）与 Client ID Metadata Documents（仅允许公网 HTTPS，上限 64 KB）。注册满 30 天且没有有效授权码或令牌的客户端会被清理。
 - 浏览器授权页 `GET/POST /oauth/authorize` 展示回调域名，强制 PKCE（`S256`），一次性授权码经 `POST /oauth/token` 换取令牌，支持 `POST /oauth/revoke` 吊销。
 - 用户可在 `/blade/account`（或 `/api/blade/oauth/apps`）查看并撤销已授权的 MCP 客户端。
 

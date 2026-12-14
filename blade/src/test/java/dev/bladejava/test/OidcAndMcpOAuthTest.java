@@ -684,6 +684,70 @@ class OidcAndMcpOAuthTest {
     }
 
     @Test
+    void cimdHostThatRebindsToAPrivateAddressBeforeTheFetchIsRejected() throws Exception {
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        var before = OAuthServer.resolver;
+        OAuthServer.resolver = host -> lookups.incrementAndGet() == 1
+                ? new java.net.InetAddress[] {java.net.InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 215, 14})}
+                : new java.net.InetAddress[] {java.net.InetAddress.getByAddress(host, new byte[] {(byte) 169, (byte) 254, (byte) 169, (byte) 254})};
+        var db = Server.make().withoutAutoAdmin();
+        try (var blade = db.run(new OAuthTestApp())) {
+            int port = blade.port();
+            var signup = TestSupport.request(port, "POST", "/api/blade/signup",
+                    Map.of("Content-Type", "application/json"),
+                    "{\"name\":\"Admin\",\"email\":\"admin@example.com\",\"password\":\"super-secret-pw1\"}".getBytes(StandardCharsets.UTF_8));
+            assertEquals(200, signup.status);
+            String challenge = CodeChallenge.compute(CodeChallengeMethod.S256, new CodeVerifier()).getValue();
+            var res = TestSupport.request(port, "GET",
+                    "/oauth/authorize?response_type=code&client_id=" + enc("https://rebind.example/client.json")
+                            + "&redirect_uri=" + enc("https://rebind.example/cb")
+                            + "&code_challenge=" + enc(challenge) + "&code_challenge_method=S256",
+                    Map.of("Cookie", firstCookie(signup)), new byte[0]);
+            assertEquals(400, res.status, res.body());
+            assertEquals("invalid_client", res.jsonObject().get("error"));
+            assertTrue(res.body().contains("public IP"), res.body());
+            assertEquals(2, lookups.get(), "the host is looked up again right before the fetch");
+        } finally {
+            OAuthServer.resolver = before;
+            db.drop();
+        }
+    }
+
+    @Test
+    void oldMcpClientsWithoutALiveCodeOrTokenAreForgotten() throws Exception {
+        var db = Server.make().withoutAutoAdmin();
+        try (var blade = db.run(new OAuthTestApp())) {
+            db.sql("""
+                    insert into blade_oauth_client(client_id, name, redirect_uris, created_at) values
+                        ('old_idle', 'a', '{}', now() - interval '31 days'),
+                        ('old_dead_token', 'b', '{}', now() - interval '31 days'),
+                        ('old_code', 'c', '{}', now() - interval '31 days'),
+                        ('old_token', 'd', '{}', now() - interval '31 days'),
+                        ('new_idle', 'e', '{}', now() - interval '29 days');
+                    insert into blade_user(name) values ('Owner');
+                    insert into blade_oauth_code(hash, client_id, client_name, redirect_uri, person, code_challenge, expires_at)
+                        select 'h1', 'old_code', 'c', 'https://x.example/cb', id, 'ch', now() + interval '1 hour' from blade_user;
+                    insert into blade_oauth_token(person, client_id, client_name, hash, expires_at)
+                        select id, 'old_token', 'd', 'h2', now() + interval '1 day' from blade_user;
+                    insert into blade_oauth_token(person, client_id, client_name, hash, expires_at)
+                        select id, 'old_dead_token', 'b', 'h3', now() - interval '1 day' from blade_user""");
+            var deadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+            var left = "";
+            while (!left.equals("new_idle,old_code,old_token") && System.nanoTime() < deadline) {
+                try (var conn = DriverManager.getConnection(db.jdbc()); var st = conn.createStatement(); var rs = st.executeQuery(
+                        "select string_agg(client_id, ',' order by client_id) from blade_oauth_client")) {
+                    rs.next();
+                    left = rs.getString(1);
+                }
+                Thread.sleep(200);
+            }
+            assertEquals("new_idle,old_code,old_token", left);
+        } finally {
+            db.drop();
+        }
+    }
+
+    @Test
     void authorizeCimdMetadataFetchesAreRateLimitedPerIp() throws Exception {
         var db = Server.make().withoutAutoAdmin();
         try (var blade = db.run(new OAuthTestApp())) {
