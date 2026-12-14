@@ -120,6 +120,7 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:blade@127.0.0.1:5432/postgres
           MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
+          BLADE_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
         run: |
           ./mvnw -B -ntp -s .github/ci-settings.xml -pl blade -am -DskipTests package
           ./mvnw -B -ntp -s .github/ci-settings.xml -pl blade-cli verify
