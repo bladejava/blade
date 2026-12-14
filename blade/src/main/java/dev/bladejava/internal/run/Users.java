@@ -782,7 +782,7 @@ public final class Users {
 
     public static List<Map<String, Object>> listAllUsers() {
         return Sql.list(UserRow.class, """
-                select id, name, email, password_hash, admin, guest, blocked, roles, totp_secret, totp_enabled,
+                select id, name, email, password_hash, admin, guest, email_verified, blocked, roles, totp_secret, totp_enabled,
                        totp_last_step, totp_failures, totp_locked_until, created_at
                 from blade_user where not guest order by id""").stream()
                 .map(r -> JsonCodec.object(

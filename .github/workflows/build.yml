@@ -79,6 +79,7 @@ jobs:
       - name: Build and verify Blade engine and 5 examples
         env:
           DATABASE_URL: postgres://postgres:blade@127.0.0.1:5432/postgres
+          MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
         run: ./mvnw -B -ntp -s .github/ci-settings.xml -pl blade,examples/studio,examples/desk,examples/helper,examples/photo,examples/wiki -am verify
 
   cli:
@@ -118,6 +119,7 @@ jobs:
       - name: Build and verify blade-cli and docs snippets
         env:
           DATABASE_URL: postgres://postgres:blade@127.0.0.1:5432/postgres
+          MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
         run: |
           ./mvnw -B -ntp -s .github/ci-settings.xml -pl blade -am -DskipTests package
           ./mvnw -B -ntp -s .github/ci-settings.xml -pl blade-cli verify
