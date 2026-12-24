@@ -49,7 +49,7 @@ final class New {
         Files.createDirectories(dir);
 
         var version = New.class.getPackage().getImplementationVersion();
-        if (version == null || version.isBlank()) version = "3.0.0-alpha.3";
+        if (version == null || version.isBlank()) version = "3.0.0";
 
         Scripts.write(dir);
         Scripts.cacheOwnJar();
