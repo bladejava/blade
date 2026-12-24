@@ -46,8 +46,10 @@ jobs:
           SITE: https://bladejava.dev
         run: |
           ver=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -n 1)
-          sha=$(curl -fsSL "https://github.com/bladejava/blade/releases/download/v${ver}/blade-cli.jar.sha256" 2>/dev/null | awk '{print $1}' || true)
-          if [ -n "$sha" ]; then export BLADE_CLI_SHA256="$sha"; fi
+          # No published jar yet, no deploy: the live installer keeps the last release. release.yml runs this again.
+          sha=$(curl -fsSL --retry 5 "https://github.com/bladejava/blade/releases/download/v${ver}/blade-cli.jar.sha256" | awk '{print $1}')
+          test -n "$sha" || { echo "::error::v${ver} has no published blade-cli.jar"; exit 1; }
+          export BLADE_CLI_SHA256="$sha"
           python3 site/make.py docs draft
           test -f site/dist/robots.txt
           test -f site/dist/sitemap.xml
