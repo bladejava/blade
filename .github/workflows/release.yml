@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -80,3 +81,9 @@ jobs:
             --prerelease="$PRERELEASE" --title "Blade ${GITHUB_REF_NAME#v}" \
             --generate-notes \
             --notes "Maven Central: \`dev.bladejava:blade:${GITHUB_REF_NAME#v}\` · Docs: https://bladejava.dev"
+      # A release made with this token starts no workflow by itself.
+      - name: Deploy the site with the new checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run site.yml --ref main
