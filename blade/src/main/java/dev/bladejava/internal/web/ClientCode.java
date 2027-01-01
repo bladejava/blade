@@ -21,8 +21,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -67,19 +65,13 @@ public final class ClientCode {
 
     public static String generate(Collection<Action> actions) {
         var clientActions = actions.stream().filter(a -> !a.isWebhook()).toList();
-        var discoveredEnums = new LinkedHashSet<Class<?>>();
-        var discoveredRecords = new LinkedHashMap<Class<?>, Types.RecordOf>();
-        for (var action : clientActions) {
-            for (var field : action.fields().list()) collect(field.kind(), discoveredEnums, discoveredRecords);
-            collect(action.result(), discoveredEnums, discoveredRecords);
-        }
-
-        var typeNames = assignNames(discoveredEnums, discoveredRecords.keySet());
+        var discovered = ActionTypes.of(clientActions);
+        var typeNames = assignNames(discovered.enums, discovered.records.keySet());
         var usedNames = new HashSet<>(RESERVED_TYPES);
         usedNames.addAll(typeNames.values());
 
         var types = new StringBuilder();
-        discoveredEnums.stream()
+        discovered.enums.stream()
                 .sorted(Comparator.comparing(typeNames::get))
                 .forEach(e -> {
                     types.append("export type ").append(typeNames.get(e)).append(" = ");
@@ -90,14 +82,12 @@ public final class ClientCode {
                     }
                     types.append(";\n");
                 });
-        discoveredRecords.values().stream()
+        discovered.records.values().stream()
                 .sorted(Comparator.comparing(r -> typeNames.get(r.type())))
-                .forEach(r -> {
-                    types.append("export type ").append(typeNames.get(r.type())).append(" = { ");
-                    emitFields(types, r.fields().list(), typeNames, false);
-                    types.append(" };\n");
-                });
+                .forEach(r -> emitType(types, typeNames.get(r.type()), r.fields(), typeNames, false));
 
+        // Reserve existing action input names before naming any new record input types.
+        var actionInputs = new LinkedHashMap<String, Types.Fields>();
         var api = new StringBuilder();
         var group = "";
         for (var action : clientActions.stream().sorted(Comparator.comparing(Action::group)).toList()) {
@@ -108,15 +98,18 @@ public final class ClientCode {
             }
             var input = "";
             if (!action.fields().list().isEmpty()) {
-                input = uniqueName(pascal(group) + pascal(action.method().getName()) + "Input", usedNames);
-                usedNames.add(input);
-                types.append("export type ").append(input).append(" = { ");
-                emitFields(types, action.fields().list(), typeNames, true);
-                types.append(" };\n");
+                input = ActionTypes.reserve(pascal(group) + pascal(action.method().getName()) + "Input", usedNames);
+                actionInputs.put(input, action.fields());
             }
             api.append(entry(action, input, typeNames));
         }
         if (!group.isEmpty()) api.append("    },\n");
+
+        var inputNames = discovered.inputNames(typeNames, usedNames);
+        for (var record : discovered.uploadInputs) {
+            emitType(types, inputNames.get(record.type()), record.fields(), inputNames, true);
+        }
+        actionInputs.forEach((name, fields) -> emitType(types, name, fields, inputNames, true));
 
         return resource("client.ts").replace("//@types\n", types).replace("//@api\n", api);
     }
@@ -130,23 +123,6 @@ public final class ClientCode {
         var route = action.route().method() + " " + action.route().template();
         return "      " + action.method().getName() + ": " + function + "(" + quote(action.name()) + ", "
                 + quote(action.write() ? "write" : "read") + ", " + quote(route) + (raw ? ", \"raw\"" : "") + "),\n";
-    }
-
-    private static void collect(Types.Kind kind, Set<Class<?>> enums, Map<Class<?>, Types.RecordOf> records) {
-        switch (kind) {
-            case Types.Scalar<?, ?> scalar -> {
-                if (scalar.source().isEnum()) enums.add(scalar.source());
-            }
-            case Types.ListOf list -> collect(list.item(), enums, records);
-            case Types.MapOf map -> collect(map.item(), enums, records);
-            case Types.OptionalOf optional -> collect(optional.item(), enums, records);
-            case Types.RecordOf record -> {
-                if (record.generic() || records.putIfAbsent(record.type(), record) == null) {
-                    for (var field : record.fields().list()) collect(field.kind(), enums, records);
-                }
-            }
-            case Types.AnyJson _, Types.ResponseOf _, Types.UploadOf _ -> {}
-        }
     }
 
     private static Map<Class<?>, String> assignNames(Set<Class<?>> enums, Set<Class<?>> records) {
@@ -163,9 +139,7 @@ public final class ClientCode {
             var base = simpleCounts.get(c.getSimpleName()) == 1 && !RESERVED_TYPES.contains(c.getSimpleName())
                     ? c.getSimpleName()
                     : qualifiedSimple(c);
-            var name = uniqueName(base, used);
-            used.add(name);
-            assigned.put(c, name);
+            assigned.put(c, ActionTypes.reserve(base, used));
         }
         return assigned;
     }
@@ -176,18 +150,11 @@ public final class ClientCode {
         return String.join("_", parts);
     }
 
-    private static String uniqueName(String base, Set<String> used) {
-        if (!used.contains(base)) return base;
-        for (int i = 2; ; i++) {
-            var candidate = base + "_" + i;
-            if (!used.contains(candidate)) return candidate;
-        }
-    }
-
-    private static void emitFields(StringBuilder out, List<Types.Field> fields, Map<Class<?>, String> typeNames, boolean forInput) {
-        for (int i = 0; i < fields.size(); i++) {
+    private static void emitType(StringBuilder out, String type, Types.Fields fields, Map<Class<?>, String> typeNames, boolean forInput) {
+        out.append("export type ").append(type).append(" = { ");
+        for (int i = 0; i < fields.list().size(); i++) {
             if (i > 0) out.append("; ");
-            var field = fields.get(i);
+            var field = fields.list().get(i);
             var name = IDENTIFIER.matcher(field.name()).matches() ? field.name() : quote(field.name());
             if (field.kind() instanceof Types.OptionalOf optional) {
                 out.append("readonly ").append(name).append("?: ")
@@ -196,6 +163,7 @@ public final class ClientCode {
                 out.append("readonly ").append(name).append(": ").append(tsType(field.kind(), typeNames, forInput));
             }
         }
+        out.append(" };\n");
     }
 
     private static String tsType(Types.Kind kind, Map<Class<?>, String> typeNames, boolean forInput) {

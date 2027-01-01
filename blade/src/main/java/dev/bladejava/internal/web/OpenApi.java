@@ -1,8 +1,5 @@
 package dev.bladejava.internal.web;
 
-import dev.bladejava.internal.model.Uploads;
-
-import dev.bladejava.Job;
 import dev.bladejava.Who;
 import dev.bladejava.internal.model.Action;
 import dev.bladejava.internal.model.JsonCodec;
@@ -55,30 +52,26 @@ public final class OpenApi {
     private OpenApi() {}
 
     public static String generate(String title, String version, Collection<Action> actions) {
-        var records = new LinkedHashMap<Class<?>, Types.RecordOf>();
-        boolean hasJobs = false;
-        boolean[] hasUploads = {false};
-        for (var action : actions) {
-            if (action.isJob()) hasJobs = true;
-            for (var field : action.fields().list()) collectRecords(field.kind(), records, hasUploads);
-            collectRecords(action.result(), records, hasUploads);
-        }
-
-        var recordNames = assignRecordNames(records.keySet());
+        var types = ActionTypes.of(actions);
+        var recordNames = assignRecordNames(types.records.keySet());
+        var inputNames = types.inputNames(recordNames, new HashSet<>(recordNames.values()));
         var schemas = new LinkedHashMap<String, Object>();
-        records.values().stream()
+        types.records.values().stream()
                 .sorted(Comparator.comparing(r -> recordNames.get(r.type())))
                 .forEach(r -> schemas.put(recordNames.get(r.type()), fieldsSchema(r.fields(), recordNames, true)));
+        for (var record : types.uploadInputs) {
+            schemas.put(inputNames.get(record.type()), fieldsSchema(record.fields(), inputNames, false));
+        }
         schemas.put("BladeError", ERROR_SCHEMA);
-        if (hasJobs) schemas.put("BladeJobRef", JOB_REF_SCHEMA);
-        if (hasUploads[0]) schemas.put("BladeUpload", UPLOAD_SCHEMA);
+        if (actions.stream().anyMatch(Action::isJob)) schemas.put("BladeJobRef", JOB_REF_SCHEMA);
+        if (types.hasUploads) schemas.put("BladeUpload", UPLOAD_SCHEMA);
 
         var paths = new LinkedHashMap<String, Object>();
         for (var action : actions) {
             var route = action.route();
             @SuppressWarnings("unchecked")
             var pathItem = (Map<String, Object>) paths.computeIfAbsent(route.template(), _ -> new LinkedHashMap<String, Object>());
-            pathItem.put(route.method().toLowerCase(Locale.ROOT), operation(action, recordNames));
+            pathItem.put(route.method().toLowerCase(Locale.ROOT), operation(action, inputNames, recordNames));
         }
 
         var securitySchemes = JsonCodec.object(
@@ -92,7 +85,8 @@ public final class OpenApi {
                 "components", JsonCodec.object("schemas", schemas, "securitySchemes", securitySchemes)));
     }
 
-    private static Map<String, Object> operation(Action action, Map<Class<?>, String> recordNames) {
+    private static Map<String, Object> operation(Action action, Map<Class<?>, String> inputNames,
+                                                 Map<Class<?>, String> recordNames) {
         var op = new LinkedHashMap<String, Object>();
         op.put("operationId", action.tool());
         op.put("tags", List.of(action.group()));
@@ -105,7 +99,7 @@ public final class OpenApi {
                     "name", paramName,
                     "in", "path",
                     "required", true,
-                    "schema", schema(field.kind(), recordNames, false)));
+                    "schema", schema(field.kind(), inputNames, false)));
         }
         if (action.route().method().equals("GET")) {
             for (var field : action.nonPathFields().list()) {
@@ -114,7 +108,7 @@ public final class OpenApi {
                         "name", field.name(),
                         "in", "query",
                         "required", required,
-                        "schema", schema(field.kind(), recordNames, false)));
+                        "schema", schema(field.kind(), inputNames, false)));
             }
         }
         if (!parameters.isEmpty()) op.put("parameters", parameters);
@@ -127,7 +121,7 @@ public final class OpenApi {
             } else if (!action.nonPathFields().list().isEmpty() || !action.route().method().equals("DELETE")) {
                 op.put("requestBody", JsonCodec.object(
                         "required", true,
-                        "content", JsonCodec.object("application/json", JsonCodec.object("schema", fieldsSchema(action.nonPathFields(), recordNames, false)))));
+                        "content", JsonCodec.object("application/json", JsonCodec.object("schema", fieldsSchema(action.nonPathFields(), inputNames, false)))));
             }
         }
 
@@ -191,21 +185,6 @@ public final class OpenApi {
         };
     }
 
-    private static void collectRecords(Types.Kind kind, Map<Class<?>, Types.RecordOf> records, boolean[] hasUploads) {
-        switch (kind) {
-            case Types.ListOf list -> collectRecords(list.item(), records, hasUploads);
-            case Types.MapOf map -> collectRecords(map.item(), records, hasUploads);
-            case Types.OptionalOf optional -> collectRecords(optional.item(), records, hasUploads);
-            case Types.UploadOf _ -> hasUploads[0] = true;
-            case Types.RecordOf record -> {
-                if (record.generic() || records.putIfAbsent(record.type(), record) == null) {
-                    for (var field : record.fields().list()) collectRecords(field.kind(), records, hasUploads);
-                }
-            }
-            case Types.Scalar<?, ?> _, Types.AnyJson _, Types.ResponseOf _ -> {}
-        }
-    }
-
     private static Map<Class<?>, String> assignRecordNames(Set<Class<?>> records) {
         var sorted = records.stream().sorted(Comparator.comparing(Class::getName)).toList();
         var counts = new HashMap<String, Integer>();
@@ -217,10 +196,7 @@ public final class OpenApi {
             var base = counts.get(c.getSimpleName()) == 1 && !used.contains(c.getSimpleName())
                     ? c.getSimpleName()
                     : c.getName().replace('.', '_').replace('$', '_');
-            var name = base;
-            for (int i = 2; used.contains(name); i++) name = base + "_" + i;
-            used.add(name);
-            assigned.put(c, name);
+            assigned.put(c, ActionTypes.reserve(base, used));
         }
         return assigned;
     }

@@ -10,6 +10,7 @@ import dev.bladejava.Request;
 import dev.bladejava.Response;
 import dev.bladejava.internal.boot.Server;
 import dev.bladejava.Slice;
+import dev.bladejava.Upload;
 import dev.bladejava.User;
 import dev.bladejava.Write;
 import org.junit.jupiter.api.Test;
@@ -65,9 +66,16 @@ class ClientCodeTest {
     ) {}
 
     public record TreeNode(String label, Optional<TreeNode> child) {}
+    public record Photo(Upload file) {}
+    public record StudioAlbum(List<StudioAlbum> children, Map<String, Photo> photos) {}
 
     static class V1 {
         public static class Studio {
+            @Write(ANY_USER)
+            public StudioAlbum album(StudioAlbum album) {
+                return album;
+            }
+
             @Read(EVERYONE)
             public List<BookingV1> bookings() {
                 return List.of();
@@ -192,7 +200,7 @@ class ClientCodeTest {
 
         // blade.ts alone: no package at all, and Node can run it as it is (erasableSyntaxOnly).
         Files.writeString(tempDir.resolve("plain.ts"), """
-                import { api, auth, createClient, files, isJobRef, type BookingV1, type LoginResult, type Page, type Slice } from "./blade";
+                import { api, auth, createClient, files, isJobRef, type BookingV1, type LoginResult, type Page, type Slice, type StudioAlbumInput } from "./blade";
 
                 export async function run(): Promise<string> {
                   const other = createClient({ baseUrl: "https://example.com", token: () => null });
@@ -201,6 +209,15 @@ class ClientCodeTest {
                   const presigned = await files.presign({ name: "clip.mp4", type: "video/mp4", size: 42 });
                   void [sent.sent, signed.token, presigned.id, presigned.uploadUrl, presigned.method, presigned.headers["Content-Length"], presigned.url];
                   const bookings: BookingV1[] = await other.api.studio.bookings();
+                  const input: StudioAlbumInput = { album: {
+                    photos: { cover: { file: new File([], "cover.png") } },
+                    children: [{ photos: { icon: { file: presigned.id } }, children: [] }],
+                  } };
+                  const album = await api.studio.album(input);
+                  const cover: string = album.photos["cover"]!.file.url;
+                  // @ts-expect-error Returned file metadata is not a File or an upload id.
+                  await api.studio.album({ album });
+                  void cover;
                   const out = await api.studio.book({ slot: 1, note: "window" }, { idempotencyKey: "k" });
                   if (isJobRef(out)) other.jobs.watch(out.job, (progress) => progress.shown)();
                   await api.studio.cancelBooking({ id: 1 });

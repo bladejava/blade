@@ -166,7 +166,7 @@ public final class Http {
                 .toList();
         staticFiles = StaticFiles.find(blade.places);
         allowsGuestUpload = blade.actions.values().stream()
-                .anyMatch(action -> action.who() == Who.GUEST && hasUpload(action.fields()));
+                .anyMatch(action -> action.who() == Who.GUEST && ActionTypes.hasUpload(action.fields()));
         openApiJson = OpenApi.generate(blade.name, blade.version, blade.actions.values());
         try {
             var bind = blade.online && blade.bladeUrl.isPresent()
@@ -1299,25 +1299,6 @@ public final class Http {
         } catch (FilesStore.QuotaExceeded e) {
             return Reply.error(413, e.getMessage());
         }
-    }
-
-    private static boolean hasUpload(Types.Fields fields) {
-        var seen = new java.util.HashSet<Class<?>>();
-        for (var field : fields.list()) {
-            if (hasUpload(field.kind(), seen)) return true;
-        }
-        return false;
-    }
-
-    private static boolean hasUpload(Types.Kind kind, java.util.Set<Class<?>> seen) {
-        return switch (kind) {
-            case Types.UploadOf _ -> true;
-            case Types.OptionalOf(var item) -> hasUpload(item, seen);
-            case Types.ListOf(var item) -> hasUpload(item, seen);
-            case Types.MapOf(var item) -> hasUpload(item, seen);
-            case Types.RecordOf record -> seen.add(record.type()) && record.fields().list().stream().anyMatch(f -> hasUpload(f.kind(), seen));
-            case Types.Scalar<?, ?> _, Types.AnyJson _, Types.ResponseOf _ -> false;
-        };
     }
 
     private Reply uploadFile(HttpExchange exchange) throws Exception {

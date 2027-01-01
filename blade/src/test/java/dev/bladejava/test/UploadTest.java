@@ -32,6 +32,11 @@ class UploadTest {
     public record StoredDoc(long id, String title, Upload file) {}
 
     public static class FilesApp {
+        @Write(ANY_USER)
+        public StoredDoc echoDoc(StoredDoc doc) {
+            return doc;
+        }
+
         @Write
         public StoredDoc saveDoc(User me, String title, Upload file) {
             long id = Db.one(Long.class, "insert into doc(owner, title, file) values(?, ?, ?) returning id",
@@ -292,6 +297,26 @@ class UploadTest {
         } finally {
             db.drop();
         }
+    }
+
+    @Test
+    void openApiDistinguishesUploadIdsFromMetadataInRecords() throws Exception {
+        try (var blade = Server.make(SCHEMA).startAndDrop(new FilesApp())) {
+            var spec = TestSupport.get(blade.port(), "/openapi.json").jsonObject();
+            var post = objectAt(spec, "paths", "/api/filesApp/echoDoc", "post");
+            var input = objectAt(post, "requestBody", "content", "application/json", "schema", "properties", "doc");
+            var output = objectAt(post, "responses", "200", "content", "application/json", "schema");
+            assertEquals("#/components/schemas/StoredDocInput", input.get("$ref"));
+            assertEquals("#/components/schemas/StoredDoc", output.get("$ref"));
+            var schemas = objectAt(spec, "components", "schemas");
+            assertEquals(Map.of("type", "string", "format", "uuid"), objectAt(schemas, "StoredDocInput", "properties", "file"));
+            assertEquals(Map.of("$ref", "#/components/schemas/BladeUpload"), objectAt(schemas, "StoredDoc", "properties", "file"));
+        }
+    }
+
+    private static Map<String, Object> objectAt(Map<String, Object> object, String... keys) {
+        for (var key : keys) object = TestSupport.Json.asObject(object.get(key));
+        return object;
     }
 
     @Test
