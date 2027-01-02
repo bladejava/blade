@@ -96,6 +96,13 @@ class ClientCodeTest {
                 return new TreeNode("root", Optional.empty());
             }
 
+            public record LoginResult(boolean successful) {}
+
+            @Read(ANY_USER)
+            public LoginResult lastLogin() {
+                return new LoginResult(true);
+            }
+
             @Write(ANY_USER)
             public Status book(Job job, User me, long slot, Optional<String> note) {
                 return Status.ASKED;
@@ -223,7 +230,8 @@ class ClientCodeTest {
                   await api.studio.cancelBooking({ id: 1 });
                   const page: Page<BookingV1> = await api.studio.pages({ page: 2, size: 10 });
                   const later: Slice<BookingV1> = await api.studio.later({ after: page.items.length > 0 ? "cursor" : null });
-                  void [page.total, later.next];
+                  const successful: boolean = (await api.studio.lastLogin()).successful;
+                  void [page.total, later.next, successful];
                   const raw = await api.studio.feed();
                   void raw.status;
                   return bookings.map((b) => `${b.startsAt} ${b.price} ${b.counts["a"]}`).join();

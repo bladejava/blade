@@ -34,7 +34,7 @@ public final class ClientCode {
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z_$][a-zA-Z0-9_$]*");
     /** The names that client.ts itself declares or uses. A record with one of them gets its outer class in front. */
     private static final Set<String> RESERVED_TYPES = Set.of(
-            "ClientOptions", "CallOptions", "Page", "Slice", "Action", "Call", "User", "Me", "Session", "LoginMethod", "Upload",
+            "ClientOptions", "CallOptions", "Page", "Slice", "Action", "Call", "User", "Me", "Session", "LoginResult", "LoginMethod", "Upload",
             "JobState", "JobRef", "JobStep", "JobSummary", "Question", "JobProgress", "BladeError",
             "AbortController", "AbortSignal", "Array", "AsyncGenerator", "Blob", "Date", "Element", "Error", "File",
             "HTMLAnchorElement", "Math", "Object", "Promise", "Record", "RequestInit", "Response", "TextDecoder", "URLSearchParams");
