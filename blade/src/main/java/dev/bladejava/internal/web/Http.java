@@ -360,11 +360,11 @@ public final class Http {
             applyCorsHeaders(exchange, cors.get(), true);
             return Reply.empty(204);
         }
-        var name = path.startsWith("/api/") ? decode(path.substring(5).replace("+", "%2B")) : "";
+        var name = path.startsWith("/api/") ? decodePath(path.substring(5)) : "";
         if (name.startsWith("blade/") && matched.isEmpty()) checkToken(exchange, name.substring("blade/".length()));
         // OAuth login callback is a cross-site top-level GET protected by one-time state in blade_oauth_state.
         if (method.equals("GET") && path.startsWith("/api/blade/login/") && path.endsWith("/callback")) {
-            var provider = decode(path.substring("/api/blade/login/".length(), path.length() - "/callback".length()));
+            var provider = decodePath(path.substring("/api/blade/login/".length(), path.length() - "/callback".length()));
             return customLoginCallback(exchange, provider);
         }
         // MCP OAuth 2.1 endpoints (discovery, DCR, /oauth/authorize, /oauth/token, /oauth/revoke).
@@ -398,11 +398,11 @@ public final class Http {
         if (path.equals("/blade/account")) return bladeAccountPage(exchange);
         if (path.startsWith("/blade/setup/")) {
             requireMethod(exchange, "GET");
-            return Reply.html(200, AdminPages.setup(blade.name, decode(path.substring("/blade/setup/".length()))));
+            return Reply.html(200, AdminPages.setup(blade.name, decodePath(path.substring("/blade/setup/".length()))));
         }
         if (path.startsWith("/blade/reset/")) {
             requireMethod(exchange, "GET");
-            return Reply.html(200, AdminPages.reset(blade.name, decode(path.substring("/blade/reset/".length()))));
+            return Reply.html(200, AdminPages.reset(blade.name, decodePath(path.substring("/blade/reset/".length()))));
         }
 
         // ---- /api/blade/* built-in APIs that are no actions yet
@@ -422,7 +422,7 @@ public final class Http {
             return action(exchange, hit.get().action, hit.get().pathParams);
         }
         if (staticFiles.isPresent() && (method.equals("GET") || method.equals("HEAD")) && !isInternalPath(path)) {
-            var served = staticFiles.get().serve(path);
+            var served = staticFiles.get().serve(decodePath(path));
             if (served.isPresent()) return served.get();
         }
         throw new Refused(404, name.isEmpty() ? "Nothing here. Actions are at /api/{class}/{method}, MCP is at /mcp." : "There is no action at " + path);
@@ -874,11 +874,14 @@ public final class Http {
 
     private List<Matched> matchActions(String rawPath) throws Refused {
         if (!rawPath.startsWith("/")) return List.of();
-        List<String> rawSegments = rawPath.equals("/") ? List.of() : List.of(rawPath.substring(1).split("/", -1));
-        for (var segment : rawSegments) decode(segment); // fail early on broken % escapes
+        var segments = new ArrayList<String>();
+        if (!rawPath.equals("/")) {
+            // Split first so an encoded slash stays in its segment.
+            for (var segment : rawPath.substring(1).split("/", -1)) segments.add(decodePath(segment));
+        }
         var found = new ArrayList<Matched>();
         for (var action : routes) {
-            action.route().match(rawSegments).ifPresent(params -> found.add(new Matched(action, params)));
+            action.route().match(segments).ifPresent(params -> found.add(new Matched(action, params)));
         }
         return found;
     }
@@ -1424,6 +1427,11 @@ public final class Http {
             texts.computeIfAbsent(decode(parts[0]), k -> new ArrayList<>()).add(parts.length == 2 ? decode(parts[1]) : "");
         }
         return texts;
+    }
+
+    /** In a path a plus stands for itself. URLDecoder treats it as a space in form data. */
+    private static String decodePath(String text) throws Refused {
+        return decode(text.replace("+", "%2B"));
     }
 
     private static String decode(String text) throws Refused {

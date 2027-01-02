@@ -201,6 +201,8 @@ class WebAndOpenApiTest {
         Files.writeString(dist.resolve("about.html"), "<html>about</html>", StandardCharsets.UTF_8);
         Files.writeString(dist.resolve("pricing/index.html"), "<html>pricing</html>", StandardCharsets.UTF_8);
         Files.writeString(dist.resolve("assets/app-123.js"), "console.log(1);", StandardCharsets.UTF_8);
+        Files.writeString(dist.resolve("assets/a+b.txt"), "plus");
+        Files.writeString(dist.resolve("assets/a b.txt"), "space");
         Files.writeString(tempDir.resolve("secret.txt"), "TOP_SECRET", StandardCharsets.UTF_8);
 
         System.setProperty("blade.web", dist.toString());
@@ -231,6 +233,10 @@ class WebAndOpenApiTest {
             assertEquals(200, js.status);
             assertEquals("text/javascript; charset=utf-8", js.header("content-type"));
             assertEquals("public, max-age=31536000, immutable", js.header("cache-control"));
+
+            assertEquals("plus", TestSupport.get(port, "/assets/a+b.txt").body());
+            assertEquals("plus", TestSupport.get(port, "/assets/a%2Bb.txt").body());
+            assertEquals("space", TestSupport.get(port, "/assets/a%20b.txt").body());
 
             // Missing asset with file extension must be 404, not SPA fallback
             assertEquals(404, TestSupport.get(port, "/assets/missing.js").status);

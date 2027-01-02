@@ -4,7 +4,6 @@ import dev.bladejava.Blade;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,14 +59,7 @@ public final class StaticFiles {
         return Optional.empty();
     }
 
-    public Optional<Http.Reply> serve(String rawPath) throws IOException {
-        if (rawPath.contains("\\") || rawPath.contains("\0")) return Optional.empty();
-        String decoded;
-        try {
-            decoded = URLDecoder.decode(rawPath, StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
-        }
+    public Optional<Http.Reply> serve(String decoded) throws IOException {
         if (decoded.contains("\\") || decoded.contains("\0")) return Optional.empty();
 
         var relative = decoded.startsWith("/") ? decoded.substring(1) : decoded;

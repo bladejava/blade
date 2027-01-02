@@ -6,8 +6,6 @@ import dev.bladejava.Read;
 import dev.bladejava.Request;
 import dev.bladejava.Write;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -148,13 +146,12 @@ public record Route(String method, String template, List<Segment> segments, List
         }).collect(Collectors.joining("/"));
     }
 
-    /** Matches raw path segments (pre-split, URL-decoded per segment) and returns extracted parameter values. */
-    public Optional<Map<String, String>> match(List<String> rawSegments) {
-        if (rawSegments.size() != segments.size()) return Optional.empty();
+    /** Matches decoded path segments and returns the path parameters. */
+    public Optional<Map<String, String>> match(List<String> path) {
+        if (path.size() != segments.size()) return Optional.empty();
         var extracted = new LinkedHashMap<String, String>();
         for (int i = 0; i < segments.size(); i++) {
-            var raw = rawSegments.get(i);
-            var decoded = URLDecoder.decode(raw, StandardCharsets.UTF_8);
+            var decoded = path.get(i);
             switch (segments.get(i)) {
                 case Literal lit -> {
                     if (!decoded.equals(lit.text())) return Optional.empty();

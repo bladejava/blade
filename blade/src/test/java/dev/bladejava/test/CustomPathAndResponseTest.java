@@ -127,6 +127,21 @@ class CustomPathAndResponseTest {
     }
 
     @Test
+    void plusIsLiteralInPathsAndMeansSpaceInQueries() throws Exception {
+        try (var app = Server.start(new Object() {
+            @Read(value = EVERYONE, path = "/c++/{topic}")
+            List<String> search(String topic, String q) {
+                return List.of(topic, q);
+            }
+        })) {
+            int port = app.port();
+            assertEquals(List.of("a+b", "x y"), TestSupport.get(port, "/c%2B%2B/a+b?q=x+y").jsonArray());
+            assertEquals(List.of("a+b", "x+y"), TestSupport.get(port, "/c++/a%2Bb?q=x%2By").jsonArray());
+            assertEquals(List.of("a b/c%2B", "x"), TestSupport.get(port, "/c++/a%20b%2Fc%252B?q=x").jsonArray());
+        }
+    }
+
+    @Test
     void responseFactoryMethodsSetStatusContentTypeAndRejectHeaderInjection() {
         var text = Response.of("text/plain", "hello");
         var bytes = Response.of("application/octet-stream", new byte[] {1, 2, 3}).status(201).header("X-Test", "ok");
